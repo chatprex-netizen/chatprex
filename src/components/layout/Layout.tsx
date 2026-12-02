@@ -39,7 +39,7 @@ export const Layout: React.FC<LayoutProps> = ({
       />
 
       {/* Main Content Area */}
-      <div className={`flex flex-col flex-1 pb-20 lg:pb-8 transition-all duration-300 ${isSidebarCollapsed ? 'lg:pl-20' : 'lg:pl-72'}`}>
+      <div className={`flex flex-col flex-1 pb-20 lg:pb-8 transition-all duration-200 ${isSidebarCollapsed ? 'lg:pl-[68px]' : 'lg:pl-60'}`}>
         <Header
           currentPage={currentPage}
           onOpenMobileMenu={() => setIsSidebarOpen(true)}
@@ -49,15 +49,15 @@ export const Layout: React.FC<LayoutProps> = ({
           onOpenNewTaskModal={onOpenNewTaskModal}
         />
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto animate-fade-in">
+        <main className="flex-1 p-4 sm:p-5 lg:p-6 max-w-[1440px] w-full mx-auto">
           {children}
         </main>
 
         {/* Global Footer with Legal Links */}
-        <footer className="w-full border-t border-slate-200/80 dark:border-slate-800/80 py-4 px-4 sm:px-6 lg:px-8 mt-auto">
-          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs text-slate-500 dark:text-slate-400">
+        <footer className="w-full border-t border-slate-200/70 dark:border-slate-800/70 py-3.5 px-4 sm:px-6 mt-auto">
+          <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-400 dark:text-slate-500">
             <p className="text-[11px]">
-              © {new Date().getFullYear()} <strong className="text-slate-700 dark:text-slate-200">CasaYa</strong> · CRM Inmobiliario Inteligente
+              © {new Date().getFullYear()} <span className="font-medium text-slate-600 dark:text-slate-300">CasaYa</span>
             </p>
 
             <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-[11px] font-medium">

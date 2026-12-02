@@ -34,16 +34,23 @@ interface HeaderProps {
 }
 
 const PAGE_INFO: Record<string, { title: string; subtitle: string; icon: LucideIcon }> = {
-  dashboard: { title: 'Dashboard', subtitle: 'Resumen comercial de tu inmobiliaria', icon: LayoutDashboard },
-  properties: { title: 'Unidades', subtitle: 'Inventario de departamentos y casas', icon: Building2 },
-  pipeline: { title: 'Pipeline', subtitle: 'Embudo de ventas en tiempo real', icon: Filter },
-  tasks: { title: 'Tareas', subtitle: 'Gestión diaria de actividades', icon: CheckSquare },
-  messages: { title: 'Mensajes', subtitle: 'Centro de mensajería y WhatsApp', icon: MessageSquare },
-  contacts: { title: 'Contactos', subtitle: 'Directorio de compradores e inversionistas', icon: Users },
-  calendar: { title: 'Agenda', subtitle: 'Programación de visitas a propiedades', icon: CalendarDays },
+  dashboard: { title: 'Resumen', subtitle: 'Métricas comerciales y actividad reciente', icon: LayoutDashboard },
+  properties: { title: 'Unidades', subtitle: 'Inventario de proyectos, lotes, casas y departamentos', icon: Building2 },
+  pipeline: { title: 'Embudo de Ventas', subtitle: 'Seguimiento de oportunidades por etapa', icon: Filter },
+  tasks: { title: 'Tareas', subtitle: 'Actividades y seguimientos pendientes', icon: CheckSquare },
+  messages: { title: 'Mensajes', subtitle: 'Bandeja unificada de WhatsApp, Messenger e Instagram', icon: MessageSquare },
+  contacts: { title: 'Contactos', subtitle: 'Base de clientes, prospectos y propietarios', icon: Users },
+  calendar: { title: 'Agenda', subtitle: 'Visitas programadas y reuniones', icon: CalendarDays },
   contracts: { title: 'Contratos', subtitle: 'Documentos de separación y compraventa', icon: FileText },
-  'ai-copilot': { title: 'Copilot IA', subtitle: 'Asistente de redacción y prospección', icon: Sparkles },
-  settings: { title: 'Configuración', subtitle: 'Ajustes del sistema', icon: Settings },
+  finances: { title: 'Finanzas', subtitle: 'Ingresos, egresos y control de comisiones', icon: FileText },
+  'ai-copilot': { title: 'Copiloto', subtitle: 'Asistente de redacción comercial', icon: Sparkles },
+  'ai-assistants': { title: 'Asistentes', subtitle: 'Automatización de atención al cliente', icon: Sparkles },
+  campaigns: { title: 'Campañas', subtitle: 'Envíos masivos y difusión por WhatsApp', icon: MessageSquare },
+  'whatsapp-config': { title: 'WhatsApp API', subtitle: 'Conexión oficial con Meta Cloud API', icon: Settings },
+  'messenger-config': { title: 'Messenger', subtitle: 'Integración con páginas de Facebook', icon: Settings },
+  'instagram-config': { title: 'Instagram', subtitle: 'Integración con mensajes directos', icon: Settings },
+  'hubspot-config': { title: 'HubSpot', subtitle: 'Sincronización externa de contactos', icon: Settings },
+  settings: { title: 'Configuración', subtitle: 'Usuarios, etapas, portal web y preferencias', icon: Settings },
 };
 
 export const Header: React.FC<HeaderProps> = ({

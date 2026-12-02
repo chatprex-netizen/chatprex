@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Home, Building2, Eye, EyeOff, Lock, Mail, AlertCircle, Loader2 } from 'lucide-react';
+import { Home, Eye, EyeOff, Lock, Mail, AlertCircle, Loader2 } from 'lucide-react';
 
 interface LoginPageProps {
   onLogin: (email: string, password: string) => Promise<void>;
@@ -15,7 +15,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password.trim()) {
-      setError('Por favor ingresa tu email y contraseña');
+      setError('Ingresa tu correo electrónico y contraseña.');
       return;
     }
 
@@ -25,141 +25,105 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
     try {
       await onLogin(email.trim(), password);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al iniciar sesión');
+      setError(err instanceof Error ? err.message : 'Credenciales inválidas.');
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 relative overflow-hidden">
-      {/* Decoración de fondo */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute -top-40 -right-40 w-80 h-80 bg-blue-500/10 rounded-full blur-3xl" />
-        <div className="absolute -bottom-40 -left-40 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl" />
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-blue-600/5 rounded-full blur-3xl" />
-      </div>
-
-      <div className="relative w-full max-w-md mx-4">
-        {/* Logo y Título */}
-        <div className="mb-8 flex flex-col items-center">
-          <div className="flex items-center gap-3 justify-center">
-            <div className="flex shrink-0 items-center justify-center w-10 h-10 bg-[#1154FF] text-white rounded-xl shadow-lg shadow-blue-500/25">
-              <Home className="w-5 h-5" />
+    <div className="min-h-screen flex flex-col justify-center bg-[#F8FAFC] dark:bg-[#090D16] px-4 py-12">
+      <div className="w-full max-w-[380px] mx-auto">
+        {/* Marca */}
+        <div className="mb-7 flex flex-col items-center text-center">
+          <div className="flex items-center gap-2.5">
+            <div className="flex items-center justify-center w-9 h-9 bg-[#004aad] text-white rounded-lg">
+              <Home className="w-4 h-4" />
             </div>
-            <h1 className="text-2xl font-extrabold text-white tracking-tight m-0 leading-none">
-              CasaYa <span className="text-[#38BDF8] text-base font-semibold">CRM</span>
-            </h1>
+            <span className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+              CasaYa
+            </span>
           </div>
-          <p className="text-slate-400 mt-3 text-xs text-center">
-            Plataforma Inmobiliaria Digital con Inteligencia Artificial
+          <p className="text-slate-500 dark:text-slate-400 mt-2 text-xs">
+            Inicia sesión para acceder a tu panel comercial
           </p>
         </div>
 
-        {/* Tarjeta del formulario */}
-        <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl p-8 shadow-2xl">
-          <form onSubmit={handleSubmit} className="space-y-5">
-
-            {/* Error */}
+        {/* Tarjeta limpia */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm">
+          <form onSubmit={handleSubmit} className="space-y-4">
             {error && (
-              <div className="flex items-center gap-2 bg-red-500/10 border border-red-500/20 text-red-300 text-sm rounded-xl px-4 py-3 animate-fade-in">
-                <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <div className="flex items-start gap-2 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs rounded-lg px-3 py-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{error}</span>
               </div>
             )}
 
-            {/* Email */}
             <div>
-              <label htmlFor="login-email" className="block text-xs font-medium text-slate-300 mb-1">
+              <label htmlFor="login-email" className="block text-[11px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Correo electrónico
               </label>
               <div className="relative">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
                 <input
                   id="login-email"
                   type="email"
                   value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  placeholder="tu@empresa.com"
-                  className="w-full pl-9 pr-4 py-2 bg-white/5 border border-white/10 rounded-lg text-xs text-white placeholder-slate-500 
-                    focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50 
-                    transition-all duration-200"
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="nombre@empresa.com"
+                  className="w-full pl-9 pr-3 py-2 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#004aad]/20 focus:border-[#004aad] transition-colors"
                   autoComplete="email"
                   autoFocus
                 />
               </div>
             </div>
 
-            {/* Contraseña */}
             <div>
-              <label htmlFor="login-password" className="block text-xs font-medium text-slate-300 mb-1">
+              <label htmlFor="login-password" className="block text-[11px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Contraseña
               </label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
                 <input
                   id="login-password"
                   type={showPassword ? 'text' : 'password'}
                   value={password}
-                  onChange={e => setPassword(e.target.value)}
+                  onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full pl-9 pr-10 py-2 bg-white/5 border border-white/10 rounded-lg text-xs text-white placeholder-slate-500 
-                    focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50 
-                    transition-all duration-200"
+                  className="w-full pl-9 pr-9 py-2 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#004aad]/20 focus:border-[#004aad] transition-colors"
                   autoComplete="current-password"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 transition-colors"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
                   tabIndex={-1}
                 >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                 </button>
               </div>
             </div>
 
-            {/* Botón */}
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full py-2 px-4 bg-gradient-to-r from-blue-600 to-indigo-600 
-                hover:from-blue-500 hover:to-indigo-500 
-                disabled:from-blue-600/50 disabled:to-indigo-600/50 disabled:cursor-not-allowed
-                text-white text-xs font-semibold rounded-lg shadow-lg shadow-blue-600/25
-                transition-all duration-200 flex items-center justify-center gap-2"
+              className="w-full py-2.5 px-4 bg-[#004aad] hover:bg-[#003b8a] disabled:opacity-60 text-white text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-2 mt-2"
             >
               {isLoading ? (
                 <>
-                  <Loader2 className="w-4.5 h-4.5 animate-spin" />
-                  Iniciando sesión...
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Verificando...</span>
                 </>
               ) : (
-                'Iniciar Sesión'
+                <span>Iniciar sesión</span>
               )}
             </button>
           </form>
         </div>
 
-        {/* Footer */}
-        <div className="text-center space-y-2 mt-6">
-          <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-slate-400">
-            <a href="#/privacy" className="hover:text-slate-200 transition-colors underline">
-              Política de Privacidad
-            </a>
-            <span>·</span>
-            <a href="#/terms" className="hover:text-slate-200 transition-colors underline">
-              Términos de Servicio
-            </a>
-            <span>·</span>
-            <a href="#/data-deletion" className="hover:text-slate-200 transition-colors underline">
-              Exclusión de Datos
-            </a>
-          </div>
-          <p className="text-slate-500 text-[11px]">
-            © {new Date().getFullYear()} CasaYa · Todos los derechos reservados
-          </p>
-        </div>
+        <p className="text-center text-[11px] text-slate-400 dark:text-slate-500 mt-6">
+          © {new Date().getFullYear()} CasaYa · Sistema de Gestión Inmobiliaria
+        </p>
       </div>
     </div>
   );

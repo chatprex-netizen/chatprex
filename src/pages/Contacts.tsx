@@ -451,23 +451,24 @@ export const ContactsPage: React.FC<ContactsPageProps> = ({
           <span>Temperatura:</span>
         </span>
         {[
-          { id: 'all', label: 'Todos' },
-          { id: 'muy_caliente', label: '🔥 Cierre (81-100)' },
-          { id: 'caliente', label: '🔴 Caliente (61-80)' },
-          { id: 'calificado', label: '🟠 Calificado (41-60)' },
-          { id: 'interesado', label: '🟡 Interesado (21-40)' },
-          { id: 'frio', label: '🔵 Frío (0-20)' },
+          { id: 'all', label: 'Todos', dot: null },
+          { id: 'muy_caliente', label: 'Cierre (81-100)', dot: 'bg-rose-500' },
+          { id: 'caliente', label: 'Caliente (61-80)', dot: 'bg-orange-500' },
+          { id: 'calificado', label: 'Calificado (41-60)', dot: 'bg-amber-500' },
+          { id: 'interesado', label: 'Interesado (21-40)', dot: 'bg-sky-500' },
+          { id: 'frio', label: 'Frío (0-20)', dot: 'bg-slate-400' },
         ].map((tab) => (
           <button
             key={tab.id}
             onClick={() => setSelectedTemperature(tab.id)}
-            className={`px-2.5 py-1 rounded-lg font-bold text-[11px] whitespace-nowrap transition-all ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-medium text-[11px] whitespace-nowrap transition-colors ${
               selectedTemperature === tab.id
-                ? 'bg-[#004aad] text-white shadow-xs'
-                : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50'
+                ? 'bg-[#004aad] text-white'
+                : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
             }`}
           >
-            {tab.label}
+            {tab.dot && <span className={`w-1.5 h-1.5 rounded-full ${selectedTemperature === tab.id ? 'bg-white' : tab.dot}`} />}
+            <span>{tab.label}</span>
           </button>
         ))}
       </div>

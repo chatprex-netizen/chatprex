@@ -20,7 +20,7 @@ interface DashboardProps {
   onOpenNewAppointmentModal: () => void;
 }
 
-const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4'];
+const COLORS = ['#1e40af', '#0284c7', '#059669', '#d97706', '#475569', '#0f766e'];
 
 export const DashboardPage: React.FC<DashboardProps> = ({
   onNavigate,

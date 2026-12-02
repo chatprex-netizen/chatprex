@@ -112,9 +112,8 @@ export const DualContactSection: React.FC<DualContactSectionProps> = ({
         
         {/* Cabecera & Selector de Pestañas Integrado */}
         <div className="text-center space-y-3">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold bg-[#F7F8FA] dark:bg-[#1E2333] text-[#1154FF] dark:text-[#38BDF8] border border-[#E5E7EB] dark:border-white/[0.08]">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Asesoría Inmobiliaria Inteligente</span>
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-[11px] font-semibold bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700">
+            <span>Atención Comercial Directa</span>
           </div>
 
           <h2 className="font-manrope font-bold text-2xl sm:text-3xl text-[#202020] dark:text-white tracking-tight">

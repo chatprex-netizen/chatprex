@@ -78,7 +78,7 @@ const META_TEMPLATES: WhatsAppTemplate[] = [
     language: 'en_US',
     category: 'UTILITY',
     status: 'APPROVED',
-    body: 'Hello World! Thank you for contacting Propify CRM.',
+    body: 'Hello World! Thank you for contacting CasaYa CRM.',
     variables: [],
   },
   {
@@ -105,7 +105,7 @@ const META_TEMPLATES: WhatsAppTemplate[] = [
     language: 'es',
     category: 'MARKETING',
     status: 'PENDING',
-    body: '🔥 Solo por esta semana: {{1}}% de descuento en la cuota inicial del proyecto {{2}}. ¡No dejes pasar esta oportunidad!',
+    body: 'Solo por esta semana: {{1}}% de descuento en la cuota inicial del proyecto {{2}}. Aprovecha esta promoción vigente.',
     variables: ['porcentaje', 'nombre_proyecto'],
   },
 ];

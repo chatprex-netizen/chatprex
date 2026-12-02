@@ -16,33 +16,33 @@ export const StatCard: React.FC<StatCardProps> = ({
   icon: Icon,
   color = 'primary',
 }) => {
-  const colorMap = {
-    primary: 'bg-blue-50 text-[#004aad] border-blue-100 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900',
-    blue: 'bg-blue-50 text-[#004aad] border-blue-100 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900',
-    emerald: 'bg-emerald-50 text-emerald-600 border-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900',
-    purple: 'bg-purple-50 text-purple-600 border-purple-100 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-900',
-    amber: 'bg-amber-50 text-amber-600 border-amber-100 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900',
-    rose: 'bg-rose-50 text-rose-600 border-rose-100 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900',
+  const iconTone = {
+    primary: 'text-slate-500 bg-slate-100/80 dark:text-slate-400 dark:bg-slate-800/80',
+    blue: 'text-blue-600 bg-blue-50/80 dark:text-blue-400 dark:bg-blue-950/50',
+    emerald: 'text-emerald-600 bg-emerald-50/80 dark:text-emerald-400 dark:bg-emerald-950/50',
+    purple: 'text-slate-600 bg-slate-100/80 dark:text-slate-300 dark:bg-slate-800/80',
+    amber: 'text-amber-600 bg-amber-50/80 dark:text-amber-400 dark:bg-amber-950/50',
+    rose: 'text-rose-600 bg-rose-50/80 dark:text-rose-400 dark:bg-rose-950/50',
   };
 
   return (
-    <div className="p-2.5 sm:p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-card flex items-center gap-2 sm:gap-2.5 transition-all">
-      <div className={`p-1.5 sm:p-2 rounded-lg border shrink-0 ${colorMap[color] || colorMap.primary}`}>
-        <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-      </div>
-
-      <div className="min-w-0 flex-1">
-        <div className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 font-semibold truncate">
+    <div className="p-3.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex items-start justify-between gap-3 transition-colors hover:border-slate-300 dark:hover:border-slate-700">
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
           {title}
         </div>
-        <div className="text-sm sm:text-base font-bold text-slate-900 dark:text-white tracking-tight truncate">
+        <div className="text-lg font-semibold text-slate-900 dark:text-white tracking-tight tabular-nums truncate">
           {value}
         </div>
         {subtitle && (
-          <div className="text-[9px] sm:text-[10px] text-slate-400 font-medium truncate">
+          <div className="text-[11px] text-slate-400 dark:text-slate-500 font-normal truncate">
             {subtitle}
           </div>
         )}
+      </div>
+
+      <div className={`p-2 rounded-md shrink-0 ${iconTone[color] || iconTone.primary}`}>
+        <Icon className="w-4 h-4" />
       </div>
     </div>
   );

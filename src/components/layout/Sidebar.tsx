@@ -131,7 +131,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       title: '',
       isCollapsible: false,
       items: [
-        { id: 'portal', label: 'Portal Web Público', icon: Globe, highlight: true },
+        { id: 'portal', label: 'Portal Web Público', icon: Globe },
         { id: 'settings', label: 'Configuración', icon: Settings },
       ]
     }
@@ -148,25 +148,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
       )}
 
       {/* Sidebar */}
-      <aside className={`fixed inset-y-0 left-0 z-50 bg-slate-950 flex flex-col transition-all duration-300 lg:translate-x-0 ${isOpen ? 'translate-x-0' : '-translate-x-full'} ${isCollapsed ? 'w-20' : 'w-72'}`}>
+      <aside className={`fixed inset-y-0 left-0 z-50 bg-[#0B0F19] border-r border-slate-800/80 flex flex-col transition-all duration-200 lg:translate-x-0 ${isOpen ? 'translate-x-0' : '-translate-x-full'} ${isCollapsed ? 'w-[68px]' : 'w-60'}`}>
         {/* Brand Header */}
-        <div className={`h-16 flex items-center px-5 border-b border-slate-800 shrink-0 ${isCollapsed ? 'justify-center' : 'justify-between'}`}>
-          <div className="flex items-center gap-3">
+        <div className={`h-14 flex items-center px-4 border-b border-slate-800/80 shrink-0 ${isCollapsed ? 'justify-center' : 'justify-between'}`}>
+          <div className="flex items-center gap-2.5 min-w-0">
             {!isCollapsed && appBranding?.logoUrl ? (
-              <img src={appBranding.logoUrl} alt="Logo" className="h-8 max-w-[120px] object-contain" />
+              <img src={appBranding.logoUrl} alt="Logo" className="h-7 max-w-[120px] object-contain" />
             ) : (
               <>
-                <div className="w-8 h-8 rounded-xl bg-[#1154FF] text-white flex items-center justify-center shrink-0 shadow-md shadow-blue-500/20">
-                  <Home className="w-4 h-4" />
+                <div className="w-7 h-7 rounded-lg bg-[#1154FF] text-white flex items-center justify-center shrink-0">
+                  <Home className="w-3.5 h-3.5" />
                 </div>
                 {!isCollapsed && (
-                  <div>
-                    <div className="font-extrabold text-sm text-white leading-tight flex items-center gap-1.5">
-                      <span>{appBranding?.appName || 'CasaYa'}</span>
-                      <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-blue-500/20 text-[#38BDF8]">CRM</span>
+                  <div className="min-w-0">
+                    <div className="font-semibold text-[13px] text-white leading-tight tracking-tight truncate">
+                      {appBranding?.appName || 'CasaYa'}
                     </div>
-                    <div className="text-[10px] text-slate-400 font-normal">
-                      {appBranding?.appDescription || 'Plataforma Inmobiliaria'}
+                    <div className="text-[10px] text-slate-400 font-normal truncate">
+                      Gestión Inmobiliaria
                     </div>
                   </div>
                 )}
@@ -233,32 +232,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             onClose();
                           }}
                           title={isCollapsed ? item.label : undefined}
-                          className={`w-full flex items-center px-3 py-2 rounded-lg text-xs font-medium transition-all ${
+                          className={`w-full flex items-center px-2.5 py-1.5 rounded-md text-[12.5px] font-medium transition-colors ${
                             isActive
-                              ? 'bg-[#004aad] text-white font-semibold shadow-xs'
-                              : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                              ? 'bg-white/[0.10] text-white font-semibold'
+                              : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.04]'
                           } ${isCollapsed ? 'justify-center' : 'justify-between'}`}
                         >
                           <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-2.5'}`}>
-                            <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                            {!isCollapsed && <span>{item.label}</span>}
+                            <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-blue-400' : 'text-slate-500'}`} />
+                            {!isCollapsed && <span className="truncate">{item.label}</span>}
                           </div>
 
-                          {!isCollapsed && (
-                            <div className="flex items-center gap-1.5">
-                              {item.badge && (
-                                <span className={`px-1.5 py-0.2 text-[10px] font-bold rounded-full ${
-                                  isActive ? 'bg-white text-[#004aad]' : 'bg-slate-700 text-slate-300'
-                                }`}>
-                                  {item.badge}
-                                </span>
-                              )}
-                              {item.highlight && !isActive && (
-                                <span className="px-1.5 py-0.2 text-[9px] font-bold rounded-md bg-indigo-500/20 text-indigo-300">
-                                  IA
-                                </span>
-                              )}
-                            </div>
+                          {!isCollapsed && item.badge && (
+                            <span className={`px-1.5 py-0.5 text-[10px] font-semibold tabular-nums rounded ${
+                              isActive ? 'bg-blue-500/20 text-blue-300' : 'bg-slate-800 text-slate-300'
+                            }`}>
+                              {item.badge}
+                            </span>
                           )}
                         </button>
                       );
