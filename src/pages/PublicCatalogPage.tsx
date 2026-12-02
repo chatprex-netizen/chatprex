@@ -227,7 +227,7 @@ export const PublicCatalogPage: React.FC = () => {
                     : 'bg-[#F7F8FA] dark:bg-[#1E2333] text-slate-600 dark:text-slate-300 hover:bg-slate-200/60'
                 }`}
               >
-                🏗️ Proyectos / Preventa
+                Proyectos / Preventa
               </button>
 
               <button
@@ -238,7 +238,7 @@ export const PublicCatalogPage: React.FC = () => {
                     : 'bg-[#F7F8FA] dark:bg-[#1E2333] text-slate-600 dark:text-slate-300 hover:bg-slate-200/60'
                 }`}
               >
-                🏞️ Lotes de Campo
+                Lotes de Campo
               </button>
 
               <button
@@ -249,7 +249,7 @@ export const PublicCatalogPage: React.FC = () => {
                     : 'bg-[#F7F8FA] dark:bg-[#1E2333] text-slate-600 dark:text-slate-300 hover:bg-slate-200/60'
                 }`}
               >
-                🏠 Casas
+                Casas
               </button>
 
               <button
@@ -260,7 +260,7 @@ export const PublicCatalogPage: React.FC = () => {
                     : 'bg-[#F7F8FA] dark:bg-[#1E2333] text-slate-600 dark:text-slate-300 hover:bg-slate-200/60'
                 }`}
               >
-                🏢 Departamentos
+                Departamentos
               </button>
             </div>
 
