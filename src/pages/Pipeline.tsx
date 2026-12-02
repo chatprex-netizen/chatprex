@@ -1,66 +1,163 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useCRM } from '../context/CRMContext';
 import { KanbanBoard } from '../components/pipeline/KanbanBoard';
+import { DealCard, getDealTemperatureBucket } from '../components/pipeline/DealCard';
 import { DealModal } from '../components/pipeline/DealModal';
 import { Deal, DealStage } from '../types';
 import { Badge } from '../components/common/Badge';
-import { 
-  Plus, 
-  Table2, 
-  LayoutGrid, 
-  Edit3, 
+import { evaluateScoreCriteria } from '../lib/leadScoring';
+import {
+  Plus,
+  Table2,
+  LayoutGrid,
+  Edit3,
   Trash2,
-  Filter
+  Search,
+  SlidersHorizontal,
+  Check,
 } from 'lucide-react';
+
 interface PipelinePageProps {
   onOpenNewDealModal?: () => void;
 }
 
+type TempFilter = 'all' | 'caliente' | 'tibio' | 'en_riesgo';
 
-
-export const PipelinePage: React.FC<PipelinePageProps> = ({
-  onOpenNewDealModal: _onOpenNewDealModal,
-}) => {
-  const { 
-    deals, 
-    contacts, 
-    properties, 
-    agents, 
-    moveDealStage, 
-    deleteDeal, 
+export const PipelinePage: React.FC<PipelinePageProps> = () => {
+  const {
+    deals,
+    contacts,
+    properties,
+    agents,
+    deleteDeal,
     searchQuery,
     pipelineStages,
-    fetchDeals
+    leadChannels,
+    fetchDeals,
   } = useCRM();
 
   const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
-  const [selectedStageFilter, setSelectedStageFilter] = useState<string>('all');
+  const [localSearch, setLocalSearch] = useState('');
+  const [tempFilter, setTempFilter] = useState<TempFilter>('all');
+  const [originFilter, setOriginFilter] = useState<string>('all');
+  const [hiddenStageIds, setHiddenStageIds] = useState<string[]>(['perdido']);
+  const [showStagesMenu, setShowStagesMenu] = useState(false);
+
   const [dealToEdit, setDealToEdit] = useState<Deal | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [selectedInitialStage, setSelectedInitialStage] = useState<DealStage>('nuevo_prospecto');
 
-  React.useEffect(() => {
+  const stagesMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (stagesMenuRef.current && !stagesMenuRef.current.contains(e.target as Node)) {
+        setShowStagesMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  useEffect(() => {
     fetchDeals(1, searchQuery, viewMode === 'kanban');
   }, [viewMode, searchQuery]);
 
-  const totalPipelineValue = deals
-    .filter((d) => d.stage !== 'perdido')
-    .reduce((sum, d) => sum + (parseFloat(d.value as any) || 0), 0);
+  // Etapas disponibles configuradas en el CRM
+  const allConfiguredStages = useMemo(() => {
+    return [...(pipelineStages || [])]
+      .filter((s) => s && s.visible !== false)
+      .sort((a, b) => a.order - b.order);
+  }, [pipelineStages]);
 
-  const filteredDeals = deals.filter((deal) => {
-    // Si la etapa es "ganado" o "perdido" y estamos en vista Kanban O el filtro está en "all" en lista, ocultarlos
-    if (deal.stage === 'ganado' || deal.stage === 'perdido') {
-      if (viewMode === 'kanban' || selectedStageFilter === 'all') return false;
-    }
+  const visibleStages = useMemo(() => {
+    return allConfiguredStages.filter((s) => !hiddenStageIds.includes(s.id));
+  }, [allConfiguredStages, hiddenStageIds]);
 
-    const matchesSearch = !searchQuery ||
-      deal.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      deal.notes.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      deal.value.toString().includes(searchQuery);
+  const toggleStageVisibility = (stageId: string) => {
+    setHiddenStageIds((prev) =>
+      prev.includes(stageId) ? prev.filter((id) => id !== stageId) : [...prev, stageId]
+    );
+  };
 
-    const matchesStage = selectedStageFilter === 'all' || deal.stage === selectedStageFilter;
-    return matchesSearch && matchesStage;
-  });
+  // Orígenes disponibles
+  const originOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    (leadChannels || []).forEach((ch) => {
+      if (ch?.id && ch?.name) map.set(ch.id.toLowerCase(), ch.name);
+    });
+    (contacts || []).forEach((c) => {
+      if (c?.channel) {
+        const key = c.channel.toLowerCase();
+        if (!map.has(key)) map.set(key, c.channel);
+      }
+    });
+    return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
+  }, [leadChannels, contacts]);
+
+  // Helper para obtener score y bucket de cada deal
+  const dealMetaMap = useMemo(() => {
+    const map = new Map<string, { bucket: 'caliente' | 'tibio' | 'en_riesgo'; origin: string }>();
+    (deals || []).forEach((deal) => {
+      const contact = (contacts || []).find((c) => c && c.id === deal.leadId);
+      let score = deal.probability || 50;
+      if (contact) {
+        const evalData = evaluateScoreCriteria(contact);
+        score = contact.leadScore || evalData.score;
+      }
+      map.set(deal.id, {
+        bucket: getDealTemperatureBucket(Math.round(score), contact?.statusFollowUp),
+        origin: (contact?.channel || '').toLowerCase(),
+      });
+    });
+    return map;
+  }, [deals, contacts]);
+
+  // Filtrado por búsqueda y origen (antes de contar temperaturas)
+  const baseFilteredDeals = useMemo(() => {
+    const combinedQuery = (localSearch || searchQuery || '').trim().toLowerCase();
+    return (deals || []).filter((deal) => {
+      if (!deal) return false;
+      if (hiddenStageIds.includes(deal.stage)) return false;
+
+      const meta = dealMetaMap.get(deal.id);
+      if (originFilter !== 'all' && meta?.origin !== originFilter) {
+        return false;
+      }
+
+      if (!combinedQuery) return true;
+      const contact = (contacts || []).find((c) => c && c.id === deal.leadId);
+      const prop = (properties || []).find((p) => p && p.id === deal.propertyId);
+
+      return (
+        (deal.title || '').toLowerCase().includes(combinedQuery) ||
+        (deal.notes || '').toLowerCase().includes(combinedQuery) ||
+        String(deal.value || '').includes(combinedQuery) ||
+        (contact?.name || '').toLowerCase().includes(combinedQuery) ||
+        (prop?.code || '').toLowerCase().includes(combinedQuery) ||
+        (prop?.title || '').toLowerCase().includes(combinedQuery)
+      );
+    });
+  }, [deals, localSearch, searchQuery, originFilter, hiddenStageIds, dealMetaMap, contacts, properties]);
+
+  // Contadores de temperatura en tiempo real
+  const tempCounts = useMemo(() => {
+    let caliente = 0;
+    let tibio = 0;
+    let en_riesgo = 0;
+    baseFilteredDeals.forEach((d) => {
+      const b = dealMetaMap.get(d.id)?.bucket || 'tibio';
+      if (b === 'caliente') caliente++;
+      else if (b === 'en_riesgo') en_riesgo++;
+      else tibio++;
+    });
+    return { caliente, tibio, en_riesgo };
+  }, [baseFilteredDeals, dealMetaMap]);
+
+  const filteredDeals = useMemo(() => {
+    if (tempFilter === 'all') return baseFilteredDeals;
+    return baseFilteredDeals.filter((d) => dealMetaMap.get(d.id)?.bucket === tempFilter);
+  }, [baseFilteredDeals, tempFilter, dealMetaMap]);
 
   const handleOpenNewInStage = (stage?: DealStage) => {
     setSelectedInitialStage(stage || 'nuevo_prospecto');
@@ -73,258 +170,226 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({
     setIsEditModalOpen(true);
   };
 
+  // Unused import guard for DealCard helper
+  void DealCard;
+
   return (
-    <div className="space-y-4 animate-fade-in">
-      {/* Top Banner with Funnel Stats & View Mode Switcher */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-card">
-        <div>
-          <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <Filter className="w-4 h-4 text-[#004aad]" />
-            <span>Embudo de ventas</span>
-          </h2>
-          <p className="text-[11px] text-slate-400 font-normal">
-            {viewMode === 'kanban' 
-              ? 'Arrastra las tarjetas para cambiar de etapa' 
-              : `Vista de lista (${filteredDeals.length} oportunidades)`}
-          </p>
+    <div className="space-y-3.5">
+      {/* Barra Superior de Búsqueda, Filtros de Temperatura, Origen y Etapas */}
+      <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-xs flex flex-wrap items-center gap-2">
+        {/* Buscador */}
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={localSearch}
+            onChange={(e) => setLocalSearch(e.target.value)}
+            placeholder="Buscar oportunidad, cliente o código de inmueble..."
+            className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-[#1154FF] transition-colors"
+          />
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="text-right hidden sm:block mr-2">
-            <span className="text-[10px] text-slate-400 block font-normal">Valor en gestión</span>
-            <div className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
-              USD {totalPipelineValue.toLocaleString()}
-            </div>
-          </div>
-
-          {/* View Switcher: Kanban vs List */}
-          <div className="flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+        {/* Filtros de Temperatura */}
+        <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700">
+          {[
+            { id: 'all' as TempFilter, label: 'Todos' },
+            { id: 'caliente' as TempFilter, label: `Calientes (${tempCounts.caliente})` },
+            { id: 'tibio' as TempFilter, label: `Tibios (${tempCounts.tibio})` },
+            { id: 'en_riesgo' as TempFilter, label: `En Riesgo (${tempCounts.en_riesgo})` },
+          ].map((item) => (
             <button
-              onClick={() => setViewMode('kanban')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium transition-all ${
-                viewMode === 'kanban'
-                  ? 'bg-white dark:bg-slate-900 text-[#004aad] shadow-xs'
-                  : 'text-slate-400 hover:text-slate-600'
+              key={item.id}
+              type="button"
+              onClick={() => setTempFilter(item.id)}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                tempFilter === item.id
+                  ? 'bg-white dark:bg-slate-900 text-[#1154FF] dark:text-blue-400 shadow-xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
-              title="Vista tablero"
             >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              <span>Tablero</span>
+              {item.label}
             </button>
+          ))}
+        </div>
 
-            <button
-              onClick={() => setViewMode('list')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium transition-all ${
-                viewMode === 'list'
-                  ? 'bg-white dark:bg-slate-900 text-[#004aad] shadow-xs'
-                  : 'text-slate-400 hover:text-slate-600'
-              }`}
-              title="Vista lista"
-            >
-              <Table2 className="w-3.5 h-3.5" />
-              <span>Lista</span>
-            </button>
-          </div>
+        {/* Filtro de Origen */}
+        <select
+          value={originFilter}
+          onChange={(e) => setOriginFilter(e.target.value)}
+          className="px-2.5 py-1.5 text-[11px] font-medium rounded-lg bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-[#1154FF] cursor-pointer"
+        >
+          <option value="all">Todos los orígenes</option>
+          {originOptions.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
 
+        {/* Selector de Etapas Visibles */}
+        <div className="relative" ref={stagesMenuRef}>
           <button
-            onClick={() => handleOpenNewInStage('nuevo_prospecto')}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#004aad] hover:bg-[#003b8a] text-white text-xs font-medium shadow-xs transition-all active:scale-95"
+            type="button"
+            onClick={() => setShowStagesMenu((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Nueva oportunidad</span>
+            <SlidersHorizontal className="w-3.5 h-3.5 text-[#1154FF] dark:text-blue-400" />
+            <span>
+              Etapas ({visibleStages.length}/{allConfiguredStages.length})
+            </span>
+          </button>
+
+          {showStagesMenu && (
+            <div className="absolute right-0 mt-1.5 w-52 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg p-1.5 z-40 space-y-0.5">
+              {allConfiguredStages.map((stage) => {
+                const isVisible = !hiddenStageIds.includes(stage.id);
+                return (
+                  <button
+                    key={stage.id}
+                    type="button"
+                    onClick={() => toggleStageVisibility(stage.id)}
+                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2 truncate">
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: stage.color || '#1154FF' }}
+                      />
+                      <span className="truncate">{stage.name}</span>
+                    </span>
+                    {isVisible && <Check className="w-3.5 h-3.5 text-[#1154FF] shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Switch Tablero / Lista */}
+        <div className="flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+          <button
+            type="button"
+            onClick={() => setViewMode('kanban')}
+            className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+              viewMode === 'kanban'
+                ? 'bg-white dark:bg-slate-900 text-[#1154FF] shadow-xs'
+                : 'text-slate-400 hover:text-slate-600'
+            }`}
+            title="Vista Tablero"
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('list')}
+            className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+              viewMode === 'list'
+                ? 'bg-white dark:bg-slate-900 text-[#1154FF] shadow-xs'
+                : 'text-slate-400 hover:text-slate-600'
+            }`}
+            title="Vista Lista"
+          >
+            <Table2 className="w-3.5 h-3.5" />
           </button>
         </div>
+
+        {/* Botón Nueva Oportunidad */}
+        <button
+          type="button"
+          onClick={() => handleOpenNewInStage('nuevo_prospecto')}
+          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#1154FF] hover:bg-[#0c43cc] text-white text-xs font-semibold transition-colors cursor-pointer"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>Nueva</span>
+        </button>
       </div>
 
-      {/* Main View Mode Container */}
+      {/* Vista Principal: Kanban o Lista */}
       {viewMode === 'kanban' ? (
         <KanbanBoard
+          deals={filteredDeals}
+          stages={visibleStages}
           onOpenNewDealModal={handleOpenNewInStage}
           onEditDeal={handleEditDeal}
         />
       ) : (
-        <div className="space-y-3">
-          {/* Stage Filter Pills in List View */}
-          <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-card flex gap-1.5 overflow-x-auto no-scrollbar">
-            <button
-              onClick={() => setSelectedStageFilter('all')}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-medium shrink-0 transition-all ${
-                selectedStageFilter === 'all'
-                  ? 'bg-[#004aad] text-white shadow-xs'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
-              }`}
-            >
-              Activas
-            </button>
-
-            {pipelineStages.filter(s => s.visible && s.id !== 'ganado' && s.id !== 'perdido').sort((a, b) => a.order - b.order).map((stage) => (
-              <button
-                key={stage.id}
-                onClick={() => setSelectedStageFilter(stage.id)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium shrink-0 transition-all ${
-                  selectedStageFilter === stage.id
-                    ? 'bg-[#004aad] text-white shadow-xs'
-                    : 'bg-slate-50 dark:bg-slate-800 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700'
-                }`}
-              >
-                {stage.name}
-              </button>
-            ))}
-          </div>
-
-          {/* Table Container */}
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-card overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs min-w-[800px]">
-                <thead className="bg-slate-50 dark:bg-slate-800 text-slate-400 font-semibold text-[11px] border-b border-slate-200 dark:border-slate-700">
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-xs overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs min-w-[820px]">
+              <thead className="bg-slate-50 dark:bg-slate-800 text-slate-400 font-semibold text-[11px] border-b border-slate-200 dark:border-slate-700">
+                <tr>
+                  <th className="py-2.5 px-4">Oportunidad</th>
+                  <th className="py-2.5 px-4">Cliente</th>
+                  <th className="py-2.5 px-4">Inmueble</th>
+                  <th className="py-2.5 px-4">Etapa</th>
+                  <th className="py-2.5 px-4">Monto</th>
+                  <th className="py-2.5 px-4">Asesor</th>
+                  <th className="py-2.5 px-4 text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+                {filteredDeals.length === 0 ? (
                   <tr>
-                    <th className="py-2.5 px-4">Oportunidad</th>
-                    <th className="py-2.5 px-4">Cliente</th>
-                    <th className="py-2.5 px-4">Propiedad</th>
-                    <th className="py-2.5 px-4">Etapa</th>
-                    <th className="py-2.5 px-4">Monto</th>
-                    <th className="py-2.5 px-4">Probabilidad</th>
-                    <th className="py-2.5 px-4">Prioridad</th>
-                    <th className="py-2.5 px-4">Cierre estimado</th>
-                    <th className="py-2.5 px-4">Asesor</th>
-                    <th className="py-2.5 px-4 text-right">Acciones</th>
+                    <td colSpan={7} className="py-8 text-center text-slate-400">
+                      No hay oportunidades con los filtros seleccionados.
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-normal text-slate-700 dark:text-slate-300">
-                  {filteredDeals.length === 0 ? (
-                    <tr>
-                      <td colSpan={10} className="py-8 text-center text-slate-400">
-                        No hay oportunidades con los filtros seleccionados.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredDeals.map((deal) => {
-                      const contact = contacts.find((c) => c.id === deal.leadId);
-                      const property = properties.find((p) => p.id === deal.propertyId);
-                      const agent = agents.find((a) => a.id === deal.agentId);
+                ) : (
+                  filteredDeals.map((deal) => {
+                    const contact = contacts.find((c) => c.id === deal.leadId);
+                    const property = properties.find((p) => p.id === deal.propertyId);
+                    const agent = agents.find((a) => a.id === deal.agentId);
 
-                      return (
-                        <tr
-                          key={deal.id}
-                          onClick={() => handleEditDeal(deal)}
-                          className="hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer transition-colors"
-                        >
-                          <td className="py-3 px-4 max-w-[200px]">
-                            <div className="font-semibold text-slate-900 dark:text-white truncate">
-                              {deal.title}
-                            </div>
-                            {deal.notes && (
-                              <div className="text-[11px] text-slate-400 truncate">
-                                {deal.notes}
-                              </div>
-                            )}
-                          </td>
-
-                          <td className="py-3 px-4 whitespace-nowrap">
-                            {contact ? (
-                              <div className="flex items-center gap-2">
-                                <img
-                                  src={contact.avatar}
-                                  alt={contact.name}
-                                  className="w-6 h-6 rounded-full object-cover"
-                                />
-                                <div>
-                                  <div className="font-medium text-slate-900 dark:text-white truncate">{contact.name}</div>
-                                  <div className="text-[10px] text-slate-400">{contact.phone}</div>
-                                </div>
-                              </div>
-                            ) : (
-                              <span className="text-slate-400">--</span>
-                            )}
-                          </td>
-
-                          <td className="py-3 px-4 max-w-[160px]">
-                            {property ? (
-                              <div className="truncate font-medium text-slate-800 dark:text-slate-200">
-                                {property.title}
-                              </div>
-                            ) : (
-                              <span className="text-slate-400">Sin propiedad</span>
-                            )}
-                          </td>
-
-                          <td className="py-3 px-4 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                            <select
-                              value={deal.stage}
-                              onChange={(e) => moveDealStage(deal.id, e.target.value as DealStage)}
-                              className="px-2 py-1 text-xs rounded-md bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none text-slate-800 dark:text-slate-200"
+                    return (
+                      <tr
+                        key={deal.id}
+                        onClick={() => handleEditDeal(deal)}
+                        className="hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer transition-colors"
+                      >
+                        <td className="py-2.5 px-4 max-w-[220px]">
+                          <div className="font-semibold text-slate-900 dark:text-white truncate">{deal.title}</div>
+                          {deal.notes && <div className="text-[11px] text-slate-400 truncate">{deal.notes}</div>}
+                        </td>
+                        <td className="py-2.5 px-4 whitespace-nowrap">{contact?.name || '--'}</td>
+                        <td className="py-2.5 px-4 max-w-[180px] truncate">{property?.title || 'Sin inmueble'}</td>
+                        <td className="py-2.5 px-4">
+                          <Badge variant={deal.stage}>{deal.stage.replace('_', ' ')}</Badge>
+                        </td>
+                        <td className="py-2.5 px-4 font-bold text-[#1154FF] dark:text-[#38BDF8] tabular-nums whitespace-nowrap">
+                          {deal.currency || 'USD'} {(Number(deal.value) || 0).toLocaleString('en-US')}
+                        </td>
+                        <td className="py-2.5 px-4 whitespace-nowrap">{agent?.name || 'Sin asignar'}</td>
+                        <td className="py-2.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleEditDeal(deal)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-[#1154FF] hover:bg-blue-50 dark:hover:bg-blue-950/40"
                             >
-                              {pipelineStages.filter(s => s.visible).sort((a, b) => a.order - b.order).map((s) => (
-                                <option key={s.id} value={s.id}>
-                                  {s.name}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-
-                          <td className="py-3 px-4 font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-                            {deal.currency || 'USD'} {(parseFloat(deal.value as any) || 0).toLocaleString()}
-                          </td>
-
-                          <td className="py-3 px-4 font-medium text-slate-700 dark:text-slate-300">
-                            {deal.probability}%
-                          </td>
-
-                          <td className="py-3 px-4">
-                            <Badge variant={deal.priority} size="sm">
-                              {deal.priority}
-                            </Badge>
-                          </td>
-
-                          <td className="py-3 px-4 text-slate-400 text-[11px] whitespace-nowrap">
-                            {deal.expectedCloseDate}
-                          </td>
-
-                          <td className="py-3 px-4 whitespace-nowrap">
-                            {agent ? (
-                              <span className="text-slate-600 dark:text-slate-300 font-normal">
-                                {agent.name.split(' ')[0]}
-                              </span>
-                            ) : (
-                              <span className="text-slate-400">--</span>
-                            )}
-                          </td>
-
-                          <td className="py-3 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                            <div className="flex items-center justify-end gap-1">
-                              <button
-                                onClick={() => handleEditDeal(deal)}
-                                className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                                title="Editar"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-
-                              <button
-                                onClick={() => {
-                                  if (window.confirm(`¿Eliminar la oportunidad "${deal.title}"?`)) {
-                                    deleteDeal(deal.id);
-                                  }
-                                }}
-                                className="p-1 rounded text-slate-400 hover:text-rose-600"
-                                title="Eliminar"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (window.confirm(`¿Eliminar "${deal.title}"?`)) deleteDeal(deal.id);
+                              }}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
 
-      {/* Deal Create/Edit Modal */}
+      {/* Modal de Creación / Edición */}
       <DealModal
         isOpen={isEditModalOpen}
         onClose={() => {
