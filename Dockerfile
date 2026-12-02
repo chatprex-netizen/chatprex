@@ -12,6 +12,9 @@ RUN npm run build
 FROM node:20-alpine
 WORKDIR /app
 
+# Instalar curl para que los healthchecks de Coolify funcionen correctamente
+RUN apk add --no-cache curl
+
 # Instalar dependencias del backend
 COPY server/package*.json ./server/
 RUN cd server && (npm ci --omit=dev || npm install --production)
