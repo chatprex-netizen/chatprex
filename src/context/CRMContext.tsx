@@ -26,7 +26,8 @@ import {
   PortalConfig,
   HeroImageItem
 } from '../types';
-import { apiClient } from '../lib/api-client';
+import { apiClient, fetchPublicApi, getStoredAuthToken } from '../lib/api-client';
+import { getAIConfigFromServer } from '../lib/aiService';
 import { INITIAL_PROPERTIES } from '../data/initialData';
 
 export const DEFAULT_PORTAL_CONFIG: PortalConfig = {
@@ -236,7 +237,7 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     salesVolume: 0,
     phone: '',
   });
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(true);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -261,9 +262,21 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [aiConfig, setAiConfig] = useState<AIConfig>(() => {
     const saved = localStorage.getItem(LOCAL_STORAGE_KEY_PREFIX + 'aiConfig');
-    return saved ? JSON.parse(saved) : {
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        return {
+          provider: parsed.provider || 'deepseek',
+          apiKey: '',
+          model: parsed.model || 'deepseek-chat',
+        };
+      } catch {
+        // fallback below
+      }
+    }
+    return {
       provider: 'deepseek',
-      apiKey: 'sk-31e59cacf030463c83f93e1dab497a7a',
+      apiKey: '',
       model: 'deepseek-chat',
     };
   });
@@ -271,7 +284,11 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const updateAIConfig = (config: Partial<AIConfig>) => {
     setAiConfig((prev) => {
       const updated = { ...prev, ...config };
-      localStorage.setItem(LOCAL_STORAGE_KEY_PREFIX + 'aiConfig', JSON.stringify(updated));
+      // Nunca guardar apiKey en texto plano en localStorage
+      localStorage.setItem(
+        LOCAL_STORAGE_KEY_PREFIX + 'aiConfig',
+        JSON.stringify({ provider: updated.provider, model: updated.model })
+      );
       return updated;
     });
   };
@@ -469,8 +486,73 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const fetchPublicPortalData = async () => {
+    try {
+      const [publicProps, publicPortal] = await Promise.allSettled([
+        fetchPublicApi<PaginatedResponse<Property>>('/properties?limit=100'),
+        fetchPublicApi<PortalConfig>('/portal-config'),
+      ]);
+
+      if (publicProps.status === 'fulfilled' && publicProps.value?.data?.length) {
+        setProperties(publicProps.value.data);
+        setPropertiesTotal(publicProps.value.total || publicProps.value.data.length);
+      }
+
+      if (publicPortal.status === 'fulfilled' && publicPortal.value?.heroTitle) {
+        setPortalConfig(publicPortal.value);
+        localStorage.setItem(LOCAL_STORAGE_KEY_PREFIX + 'portalConfig', JSON.stringify(publicPortal.value));
+      }
+    } catch (err) {
+      console.warn('No se pudieron cargar datos públicos del portal:', err);
+    }
+  };
+
+  const loadServerAIConfig = async () => {
+    try {
+      const serverAi = await getAIConfigFromServer();
+      setAiConfig((prev) => ({
+        provider: serverAi.provider || prev.provider,
+        model: serverAi.model || prev.model,
+        apiKey: serverAi.configured ? '••••••••••••••••' : '',
+      }));
+    } catch {
+      // ignore if unavailable
+    }
+  };
+
   useEffect(() => {
-    fetchAllData();
+    const bootstrapSession = async () => {
+      setIsLoading(true);
+      await fetchPublicPortalData();
+
+      const token = getStoredAuthToken();
+      if (!token) {
+        setIsAuthenticated(false);
+        setIsLoading(false);
+        return;
+      }
+
+      try {
+        const me = await apiClient.get<{ agent: Agent }>('/auth/me');
+        if (me?.agent) {
+          setCurrentAgent(me.agent);
+          setIsAuthenticated(true);
+          await Promise.all([fetchAllData(), loadServerAIConfig()]);
+        } else {
+          localStorage.removeItem('casaya_auth_token');
+          localStorage.removeItem('prexup_auth_token');
+          setIsAuthenticated(false);
+          setIsLoading(false);
+        }
+      } catch {
+        localStorage.removeItem('casaya_auth_token');
+        localStorage.removeItem('prexup_auth_token');
+        setIsAuthenticated(false);
+        setIsLoading(false);
+      }
+    };
+
+    bootstrapSession();
   }, []);
 
   const fetchProperties = async (page = 1, search = '', filters = '', limit = 50) => {
@@ -528,20 +610,16 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Manejo de Etapas, Canales y Proyectos
   const login = async (email: string, pass: string) => {
-    try {
-      const res = await apiClient.post<{token: string, agent: Agent}>('/auth/login', { email, password: pass });
-      localStorage.setItem('prexup_auth_token', res.token);
-      setCurrentAgent(res.agent);
-      setIsAuthenticated(true);
-      await fetchAllData();
-    } catch (e: any) {
-      console.warn("Login directo o demo:", e);
-      setIsAuthenticated(true);
-      await fetchAllData();
-    }
+    const res = await apiClient.post<{ token: string; agent: Agent }>('/auth/login', { email, password: pass });
+    localStorage.setItem('casaya_auth_token', res.token);
+    localStorage.setItem('prexup_auth_token', res.token);
+    setCurrentAgent(res.agent);
+    setIsAuthenticated(true);
+    await Promise.all([fetchAllData(), loadServerAIConfig()]);
   };
 
   const logout = () => {
+    localStorage.removeItem('casaya_auth_token');
     localStorage.removeItem('prexup_auth_token');
     setIsAuthenticated(false);
     setCurrentAgent({} as Agent);

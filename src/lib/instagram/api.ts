@@ -1,4 +1,5 @@
 import { INSTAGRAM_API_BASE } from '../../config';
+import { getAuthHeaders } from '../api-client';
 
 const BACKEND_API_BASE = INSTAGRAM_API_BASE;
 
@@ -11,7 +12,7 @@ export async function saveIntegrationConfig(config: {
 }) {
   const res = await fetch(`${BACKEND_API_BASE}/config`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(config),
   });
 
@@ -29,7 +30,7 @@ export async function testBackendConnection(config: {
 }) {
   const res = await fetch(`${BACKEND_API_BASE}/config/test`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(config),
   });
 
@@ -42,7 +43,9 @@ export async function testBackendConnection(config: {
 }
 
 export async function getIntegrationConfig() {
-  const res = await fetch(`${BACKEND_API_BASE}/config`);
+  const res = await fetch(`${BACKEND_API_BASE}/config`, {
+    headers: getAuthHeaders(),
+  });
   if (!res.ok) throw new Error('Error al obtener la configuración');
   return res.json();
 }

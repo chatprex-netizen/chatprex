@@ -25,9 +25,12 @@ services:
     environment:
       - PORT=5000
       - NODE_ENV=production
+      - UPLOAD_DIR=/app/uploads
       - DATABASE_URL=postgres://${DB_USERNAME:-krayin_user}:${DB_PASSWORD:-secret}@pgsql:5432/${DB_DATABASE:-krayin_crm}
       - JWT_SECRET=${JWT_SECRET:-krayin_super_secret_jwt_key_change_in_production_2024}
       - ENCRYPTION_KEY=${ENCRYPTION_KEY:-d3b07384d113edec49eaa6238ad5ff00b7983637184711311029837198762512}
+    volumes:
+      - casaya-uploads:/app/uploads
     networks:
       - krayin-net
     depends_on:
@@ -39,4 +42,6 @@ networks:
 
 volumes:
   krayin-pgsql:
+    driver: local
+  casaya-uploads:
     driver: local

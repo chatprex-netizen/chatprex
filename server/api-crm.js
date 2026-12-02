@@ -3,12 +3,13 @@ import { query } from './db.js';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { validateData, loginSchema, agentSchema, propertySchema, projectSchema, contactSchema, dealSchema, taskSchema, appointmentSchema } from './validators.js';
+import { requireAuth, requireRole, JWT_SECRET, ADMIN_ROLES, MANAGER_ROLES } from './auth-middleware.js';
+import { broadcastEvent } from './realtime.js';
 import dotenv from 'dotenv';
 
 dotenv.config();
 
 const router = Router();
-const JWT_SECRET = process.env.JWT_SECRET || 'krayin_default_secret_change_me';
 const JWT_EXPIRES_IN = '24h';
 
 // ══════════════════════════════════════════════════
@@ -118,44 +119,243 @@ router.get('/api/crm/auth/me', async (req, res) => {
 });
 
 // ══════════════════════════════════════════════════
-// AUTH MIDDLEWARE (Flexible con fallback de administrador)
+// RUTAS PÚBLICAS DE SOLO LECTURA (PORTAL WEB & CATÁLOGO)
 // ══════════════════════════════════════════════════
 
-const authMiddleware = (req, res, next) => {
+router.get('/api/public/properties', async (req, res) => {
   try {
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.split(' ')[1];
-      if (token && token !== 'demo-token') {
-        try {
-          const decoded = jwt.verify(token, JWT_SECRET);
-          req.user = decoded; // { id, email, name, role }
-          return next();
-        } catch (err) {
-          // Token inválido o expirado, continúa como admin
+    const limit = Math.min(parseInt(req.query.limit) || 100, 200);
+    const { rows } = await query(
+      `SELECT id, code, title, description, type, operation, price, currency,
+              area_total, area_built, bedrooms, bathrooms, parking_spots,
+              address, zone, city, features, status, images, featured,
+              project_id, created_at
+       FROM properties
+       WHERE status IS NULL OR status NOT IN ('vendido', 'vendida', 'inactivo', 'archivado')
+       ORDER BY featured DESC, created_at DESC
+       LIMIT $1`,
+      [limit]
+    );
+    res.json({ data: rowsToCamel(rows), total: rows.length });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/api/public/portal-config', async (_req, res) => {
+  try {
+    const { rows } = await query("SELECT * FROM portal_config WHERE id = 'main'");
+    if (!rows[0]) {
+      return res.json({
+        heroBadge: 'Proyectos en Preventa & Propiedades Exclusivas',
+        heroTitle: 'Encuentra tu Próxima',
+        heroHighlight: 'Propiedad o Proyecto',
+        heroSubtitle: 'Casas, departamentos, lotes de campo y desarrollos en preventa con alta plusvalía y facilidades de financiamiento a tu medida.',
+        heroImages: [
+          { id: 'hero-1', url: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=1600&auto=format&fit=crop&q=80', label: 'Residencias & Casas Modernas' },
+          { id: 'hero-2', url: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=1600&auto=format&fit=crop&q=80', label: 'Lotes Campestres & Vistas Panorámicas' },
+          { id: 'hero-3', url: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=1600&auto=format&fit=crop&q=80', label: 'Desarrollos & Proyectos en Preventa' }
+        ],
+        socialLinks: {
+          whatsapp: 'https://wa.me/51957100984?text=Hola%2C%20deseo%20informaci%C3%B3n%20sobre%20proyectos%20y%20propiedades%20en%20CasaYa',
+          facebook: 'https://facebook.com',
+          instagram: 'https://instagram.com',
+          tiktok: 'https://tiktok.com',
+          youtube: 'https://youtube.com'
+        },
+        contactInfo: {
+          phone: '+51 957 100 984',
+          email: 'ventas@casaya.pe',
+          city: 'Arequipa, Perú'
         }
-      }
+      });
+    }
+    const r = rows[0];
+    res.json({
+      heroBadge: r.hero_badge,
+      heroTitle: r.hero_title,
+      heroHighlight: r.hero_highlight,
+      heroSubtitle: r.hero_subtitle,
+      heroImages: typeof r.hero_images === 'string' ? JSON.parse(r.hero_images) : r.hero_images,
+      socialLinks: typeof r.social_links === 'string' ? JSON.parse(r.social_links) : r.social_links,
+      contactInfo: typeof r.contact_info === 'string' ? JSON.parse(r.contact_info) : r.contact_info
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Rate-limiter simple en memoria para captación pública anti-spam
+const publicLeadRateLimit = new Map();
+
+function checkPublicLeadRateLimit(ip) {
+  const now = Date.now();
+  const windowMs = 15 * 60 * 1000; // 15 minutos
+  const maxRequests = 8;
+  const recent = (publicLeadRateLimit.get(ip) || []).filter((ts) => now - ts < windowMs);
+  if (recent.length >= maxRequests) return false;
+  recent.push(now);
+  publicLeadRateLimit.set(ip, recent);
+  return true;
+}
+
+/**
+ * Captación pública de leads desde Landing Page / Catálogo
+ * Crea Contacto + Deal en embudo + Asignación Round-Robin + Notificación SSE
+ */
+router.post('/api/public/leads', async (req, res) => {
+  try {
+    const clientIp = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').toString().split(',')[0].trim();
+    if (!checkPublicLeadRateLimit(clientIp)) {
+      return res.status(429).json({ error: 'Demasiadas solicitudes. Intenta nuevamente en unos minutos.' });
     }
 
-    // Usuario por defecto para uso transparente del CRM
-    req.user = {
-      id: 'agent-admin',
-      name: 'Administrador',
-      email: 'admin@krayin.com',
-      role: 'admin'
-    };
-    next();
-  } catch (err) {
-    req.user = { id: 'agent-admin', role: 'admin' };
-    next();
-  }
-};
+    const {
+      name,
+      phone,
+      email = '',
+      type = 'comprador',
+      budget = 0,
+      currency = 'USD',
+      preferredZones = [],
+      preferredTypes = [],
+      interestedProperty = '',
+      notes = '',
+      website = '', // honeypot anti-bot
+    } = req.body || {};
 
-// Aplicar middleware a las rutas CRM
-router.use('/api/crm', authMiddleware);
+    // Si un bot llena el campo oculto honeypot, responder OK silenciosamente sin guardar
+    if (website && String(website).trim() !== '') {
+      return res.status(200).json({ success: true });
+    }
+
+    if (!name || !String(name).trim() || !phone || !String(phone).trim()) {
+      return res.status(400).json({ error: 'Nombre y teléfono son obligatorios.' });
+    }
+
+    // Asignación Round-Robin: asesor activo con menos deals activos
+    let assignedAgentId = 'agent-admin';
+    let assignedAgentName = 'Equipo Comercial';
+    try {
+      const { rows: agentRows } = await query(
+        `SELECT id, name FROM agents
+         WHERE active = TRUE
+         ORDER BY COALESCE(active_deals_count, 0) ASC, id ASC
+         LIMIT 1`
+      );
+      if (agentRows[0]) {
+        assignedAgentId = agentRows[0].id;
+        assignedAgentName = agentRows[0].name;
+      }
+    } catch {}
+
+    const contactId = `cont-web-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const dealId = `deal-web-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const parsedBudget = Number(budget) || 0;
+    const cleanName = String(name).trim().slice(0, 120);
+    const cleanPhone = String(phone).trim().slice(0, 40);
+
+    // 1. Insertar Contacto
+    await query(
+      `INSERT INTO contacts (
+         id, name, phone, email, type, channel, budget, currency,
+         preferred_zones, preferred_types, interested_property,
+         lead_score, lead_temperature, notes, assigned_agent_id,
+         pipeline_stage, status_follow_up, last_contact_date
+       ) VALUES (
+         $1, $2, $3, $4, $5, 'Web', $6, $7,
+         $8, $9, $10,
+         55, 'tibio', $11, $12,
+         'nuevo', 'al_dia', NOW()
+       )`,
+      [
+        contactId,
+        cleanName,
+        cleanPhone,
+        String(email || '').trim().slice(0, 120),
+        type === 'propietario' ? 'propietario' : 'comprador',
+        parsedBudget,
+        currency === 'PEN' || currency === 'S/' ? 'PEN' : 'USD',
+        Array.isArray(preferredZones) ? preferredZones : [],
+        Array.isArray(preferredTypes) ? preferredTypes : [],
+        String(interestedProperty || '').slice(0, 160),
+        String(notes || '').slice(0, 1000),
+        assignedAgentId,
+      ]
+    );
+
+    // 2. Crear Oportunidad (Deal) automática en el embudo
+    const dealTitle = interestedProperty
+      ? `${cleanName} - ${interestedProperty}`
+      : `${cleanName} (${type === 'propietario' ? 'Captación Inmueble' : 'Consulta Web'})`;
+
+    try {
+      await query(
+        `INSERT INTO deals (id, title, contact_id, value, currency, stage, probability, agent_id, notes, created_at)
+         VALUES ($1, $2, $3, $4, $5, 'nuevo', 25, $6, $7, CURRENT_TIMESTAMP)`,
+        [
+          dealId,
+          dealTitle.slice(0, 160),
+          contactId,
+          parsedBudget,
+          currency === 'PEN' || currency === 'S/' ? 'PEN' : 'USD',
+          assignedAgentId,
+          String(notes || '').slice(0, 1000),
+        ]
+      );
+
+      await query(
+        'UPDATE agents SET active_deals_count = COALESCE(active_deals_count, 0) + 1 WHERE id = $1',
+        [assignedAgentId]
+      );
+    } catch (dealErr) {
+      console.warn('[Public Lead] Contacto creado, pero no se pudo crear deal automático:', dealErr.message);
+    }
+
+    // 3. Notificación interna + evento SSE
+    try {
+      await query(
+        `INSERT INTO notifications (id, title, message, type, read)
+         VALUES ($1, $2, $3, 'success', FALSE)`,
+        [
+          `notif-web-${Date.now()}`,
+          'Nuevo Lead desde Portal Web',
+          `${cleanName} (${cleanPhone}) fue asignado a ${assignedAgentName}.`,
+        ]
+      );
+    } catch {}
+
+    broadcastEvent('lead:new', {
+      contactId,
+      dealId,
+      name: cleanName,
+      phone: cleanPhone,
+      assignedAgentId,
+      assignedAgentName,
+      channel: 'Web',
+    });
+
+    res.status(201).json({
+      success: true,
+      contactId,
+      dealId,
+      assignedAgent: assignedAgentName,
+    });
+  } catch (err) {
+    console.error('[Public Lead Error]', err.message);
+    res.status(500).json({ error: 'No se pudo registrar la consulta en este momento.' });
+  }
+});
 
 // ══════════════════════════════════════════════════
-// AGENTS
+// AUTH MIDDLEWARE ESTRICTO (JWT OBLIGATORIO)
+// ══════════════════════════════════════════════════
+
+// Aplicar middleware estricto a todas las rutas privadas del CRM
+router.use('/api/crm', requireAuth);
+
+// ══════════════════════════════════════════════════
+// AGENTS (RBAC: solo Admin / Propietario / Supervisor pueden crear/editar/eliminar)
 // ══════════════════════════════════════════════════
 
 router.get('/api/crm/agents', async (_req, res) => {
@@ -167,9 +367,15 @@ router.get('/api/crm/agents', async (_req, res) => {
   }
 });
 
-router.post('/api/crm/agents', validateData(agentSchema), async (req, res) => {
+router.post('/api/crm/agents', requireRole(...MANAGER_ROLES), validateData(agentSchema), async (req, res) => {
   try {
     const { name, email, password, phone, role, avatar, active } = req.body;
+    const requestedRole = String(role || 'agente').toLowerCase();
+
+    if (ADMIN_ROLES.includes(requestedRole) && !ADMIN_ROLES.includes(String(req.user.role || '').toLowerCase())) {
+      return res.status(403).json({ error: 'Solo un administrador o propietario puede asignar roles administrativos.' });
+    }
+
     const agentId = `agent-${Date.now()}`;
 
     let passwordHash = null;
@@ -192,9 +398,14 @@ router.post('/api/crm/agents', validateData(agentSchema), async (req, res) => {
   }
 });
 
-router.put('/api/crm/agents/:id', validateData(agentSchema), async (req, res) => {
+router.put('/api/crm/agents/:id', requireRole(...MANAGER_ROLES), validateData(agentSchema), async (req, res) => {
   try {
     const fields = req.body;
+
+    if (fields.role && ADMIN_ROLES.includes(String(fields.role).toLowerCase()) && !ADMIN_ROLES.includes(String(req.user.role || '').toLowerCase())) {
+      return res.status(403).json({ error: 'Solo un administrador o propietario puede asignar roles administrativos.' });
+    }
+
     const sets = [];
     const vals = [];
     let idx = 1;
@@ -230,8 +441,11 @@ router.put('/api/crm/agents/:id', validateData(agentSchema), async (req, res) =>
   }
 });
 
-router.delete('/api/crm/agents/:id', async (req, res) => {
+router.delete('/api/crm/agents/:id', requireRole(...ADMIN_ROLES), async (req, res) => {
   try {
+    if (req.params.id === req.user.id) {
+      return res.status(400).json({ error: 'No puedes eliminar tu propia cuenta activa.' });
+    }
     await query('DELETE FROM agents WHERE id = $1', [req.params.id]);
     res.json({ message: 'Agente eliminado' });
   } catch (err) {
@@ -558,7 +772,7 @@ router.put('/api/crm/properties/:id', validateData(propertySchema), async (req, 
   }
 });
 
-router.delete('/api/crm/properties/:id', async (req, res) => {
+router.delete('/api/crm/properties/:id', requireRole(...MANAGER_ROLES), async (req, res) => {
   try {
     await query('DELETE FROM properties WHERE id = $1', [req.params.id]);
     res.json({ message: 'Propiedad eliminada' });
@@ -893,7 +1107,7 @@ router.put('/api/crm/contracts/:id', async (req, res) => {
   }
 });
 
-router.delete('/api/crm/contracts/:id', async (req, res) => {
+router.delete('/api/crm/contracts/:id', requireRole(...MANAGER_ROLES), async (req, res) => {
   try {
     await query('DELETE FROM contracts WHERE id = $1', [req.params.id]);
     res.json({ message: 'Contrato eliminado' });
@@ -987,7 +1201,7 @@ router.put('/api/crm/finance-transactions/:id', async (req, res) => {
   }
 });
 
-router.delete('/api/crm/finance-transactions/:id', async (req, res) => {
+router.delete('/api/crm/finance-transactions/:id', requireRole(...MANAGER_ROLES), async (req, res) => {
   try {
     await query('DELETE FROM finance_transactions WHERE id = $1', [req.params.id]);
     res.json({ message: 'Transacción eliminada' });
@@ -1072,7 +1286,7 @@ router.get('/api/crm/pipeline-stages', async (_req, res) => {
   }
 });
 
-router.put('/api/crm/pipeline-stages/:id', async (req, res) => {
+router.put('/api/crm/pipeline-stages/:id', requireRole(...MANAGER_ROLES), async (req, res) => {
   try {
     const { name, color, visible, sortOrder } = req.body;
     await query(
@@ -1098,7 +1312,7 @@ router.get('/api/crm/lead-channels', async (_req, res) => {
   }
 });
 
-router.put('/api/crm/lead-channels/:id', async (req, res) => {
+router.put('/api/crm/lead-channels/:id', requireRole(...MANAGER_ROLES), async (req, res) => {
   try {
     const { name, color, details, visible } = req.body;
     await query(
@@ -1200,7 +1414,7 @@ router.put('/api/crm/projects/:id', async (req, res) => {
   }
 });
 
-router.delete('/api/crm/projects/:id', async (req, res) => {
+router.delete('/api/crm/projects/:id', requireRole(...MANAGER_ROLES), async (req, res) => {
   try {
     await query('DELETE FROM projects WHERE id = $1', [req.params.id]);
     res.json({ message: 'Proyecto eliminado' });
@@ -1298,7 +1512,7 @@ router.get('/api/crm/dashboard/stats', async (_req, res) => {
 // DEBUG & DATABASE HEALTH
 // ══════════════════════════════════════════════════
 
-router.get('/api/crm/debug/db', async (_req, res) => {
+router.get('/api/crm/debug/db', requireRole(...ADMIN_ROLES), async (_req, res) => {
   try {
     const tableRes = await query(`
       SELECT table_name 
@@ -1393,7 +1607,7 @@ router.get('/api/crm/portal-config', async (_req, res) => {
   }
 });
 
-router.put('/api/crm/portal-config', async (req, res) => {
+router.put('/api/crm/portal-config', requireRole(...MANAGER_ROLES), async (req, res) => {
   try {
     const { heroBadge, heroTitle, heroHighlight, heroSubtitle, heroImages, socialLinks, contactInfo } = req.body;
     

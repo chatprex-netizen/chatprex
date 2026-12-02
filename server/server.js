@@ -7,6 +7,13 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { initDb, query, checkDbConnection } from './db.js';
 import crmRouter from './api-crm.js';
+import integrationsRouter from './integrations-router.js';
+import aiBotRouter, { processInboundWithAIBot } from './ai-bot.js';
+import campaignsRouter from './campaigns-router.js';
+import uploadsRouter, { UPLOAD_DIR } from './uploads-router.js';
+import { runAutomatedReminders, startRemindersScheduler } from './reminders-worker.js';
+import { sseHandler, broadcastEvent } from './realtime.js';
+import { requireAuth, requireRole, MANAGER_ROLES } from './auth-middleware.js';
 import { encrypt, decrypt } from './encryption.js';
 import { verifyMetaWebhookSignature } from './webhook-signature.js';
 import { sanitizePhoneForMeta, isValidE164, phoneVariants, isRecipientNotAllowedError } from './phone-utils.js';
@@ -65,15 +72,90 @@ app.get(['/health', '/api/health', '/api/db-status'], async (_req, res) => {
   });
 });
 
-// Mount CRM API Router
+// Mount CRM, Integrations, AI Bot, Campaigns & Uploads Routers
 app.use(crmRouter);
+app.use(integrationsRouter);
+app.use(aiBotRouter);
+app.use(campaignsRouter);
+app.use(uploadsRouter);
+
+// Servir archivos subidos (imágenes de propiedades/avatares/portal) con caché larga
+if (!fs.existsSync(UPLOAD_DIR)) {
+  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+}
+app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '365d', immutable: true }));
+
+// Real-time Server-Sent Events stream (mensajes instantáneos)
+app.get('/api/events/stream', sseHandler);
+
+// Ejecutar revisión manual de recordatorios automáticos (Solo managers/admins)
+app.post('/api/crm/reminders/run', requireAuth, requireRole(...MANAGER_ROLES), async (_req, res) => {
+  try {
+    const summary = await runAutomatedReminders();
+    res.json({ success: true, ...summary });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Pausar o reanudar Bot IA por conversación
+app.patch('/api/whatsapp/conversations/:id/bot', requireAuth, async (req, res) => {
+  try {
+    const { paused } = req.body;
+    await query('UPDATE conversations SET bot_paused = $1, updated_at = NOW() WHERE id = $2', [
+      Boolean(paused),
+      req.params.id,
+    ]);
+    res.json({ success: true, bot_paused: Boolean(paused) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Proxy seguro para descargar/visualizar archivos multimedia de Meta WhatsApp
+app.get('/api/whatsapp/media/:mediaId', requireAuth, async (req, res) => {
+  try {
+    const { mediaId } = req.params;
+    const { rows } = await query('SELECT access_token FROM whatsapp_config ORDER BY id DESC LIMIT 1');
+    if (!rows[0]) return res.status(404).json({ error: 'WhatsApp no configurado' });
+
+    const accessToken = decrypt(rows[0].access_token, ENCRYPTION_KEY);
+    const metaVersion = process.env.META_API_VERSION || 'v21.0';
+
+    const metaRes = await fetch(`https://graph.facebook.com/${metaVersion}/${encodeURIComponent(mediaId)}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!metaRes.ok) {
+      return res.status(metaRes.status).json({ error: 'No se pudo obtener metadata del archivo en Meta' });
+    }
+    const metaJson = await metaRes.json();
+    if (!metaJson.url) {
+      return res.status(404).json({ error: 'URL de media no disponible' });
+    }
+
+    const fileRes = await fetch(metaJson.url, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!fileRes.ok) {
+      return res.status(fileRes.status).json({ error: 'No se pudo descargar el archivo desde Meta' });
+    }
+
+    const contentType = fileRes.headers.get('content-type') || metaJson.mime_type || 'application/octet-stream';
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    const arrayBuffer = await fileRes.arrayBuffer();
+    res.send(Buffer.from(arrayBuffer));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 // ------------------------------------------------------------------
 // CONFIGURATION ENDPOINTS
 // ------------------------------------------------------------------
 
 // Get masked config
-app.get('/api/whatsapp/config', async (_req, res) => {
+app.get('/api/whatsapp/config', requireAuth, requireRole(...MANAGER_ROLES), async (_req, res) => {
   try {
     const { rows } = await query('SELECT * FROM whatsapp_config ORDER BY id DESC LIMIT 1');
     const config = rows[0];
@@ -95,7 +177,7 @@ app.get('/api/whatsapp/config', async (_req, res) => {
 });
 
 // Save/Update config
-app.post('/api/whatsapp/config', async (req, res) => {
+app.post('/api/whatsapp/config', requireAuth, requireRole(...MANAGER_ROLES), async (req, res) => {
   try {
     const { phone_number_id, waba_id, verify_token, app_id, app_secret, access_token } = req.body;
     if (!phone_number_id || !access_token) {
@@ -135,7 +217,7 @@ app.post('/api/whatsapp/config', async (req, res) => {
 });
 
 // Test config against Meta without persisting
-app.post('/api/whatsapp/config/test', async (req, res) => {
+app.post('/api/whatsapp/config/test', requireAuth, requireRole(...MANAGER_ROLES), async (req, res) => {
   try {
     const { phone_number_id, access_token } = req.body;
     if (!phone_number_id || !access_token) {
@@ -155,7 +237,7 @@ app.post('/api/whatsapp/config/test', async (req, res) => {
 // ------------------------------------------------------------------
 
 // Get all conversations
-app.get('/api/whatsapp/conversations', async (_req, res) => {
+app.get('/api/whatsapp/conversations', requireAuth, async (_req, res) => {
   try {
     const { rows } = await query(`
       SELECT conv.*, c.name, c.phone, c.email 
@@ -170,7 +252,7 @@ app.get('/api/whatsapp/conversations', async (_req, res) => {
 });
 
 // Get messages for conversation
-app.get('/api/whatsapp/conversations/:id/messages', async (req, res) => {
+app.get('/api/whatsapp/conversations/:id/messages', requireAuth, async (req, res) => {
   try {
     const { id } = req.params;
     const { rows } = await query(
@@ -184,7 +266,7 @@ app.get('/api/whatsapp/conversations/:id/messages', async (req, res) => {
 });
 
 // Send message
-app.post('/api/whatsapp/send', async (req, res) => {
+app.post('/api/whatsapp/send', requireAuth, async (req, res) => {
   try {
     const { conversation_id, message_type, content_text, media_url, filename, template_name, template_params } = req.body;
 
@@ -529,6 +611,46 @@ app.post('/api/whatsapp/webhook', async (req, res) => {
               [contentText, conversation.id]
             );
 
+            // Emitir evento SSE en tiempo real al inbox
+            broadcastEvent('message:new', {
+              channel: 'whatsapp',
+              conversationId: conversation.id,
+              contactId: contact.id,
+              contactName: contact.name,
+              isNewContact,
+              message: {
+                id: localMsgId,
+                conversation_id: conversation.id,
+                sender_type: 'contact',
+                content_type: contentType,
+                content_text: contentText,
+                media_url: mediaUrl,
+                status: 'read',
+                created_at: new Date().toISOString(),
+              },
+            });
+
+            // Disparar Bot IA RAG de forma asíncrona (no bloquea el 200 OK a Meta)
+            if (contentType === 'text' && contentText) {
+              const targetPhone = sanitizePhoneForMeta(fromPhone);
+              processInboundWithAIBot({
+                conversation,
+                contact,
+                inboundText: contentText,
+                sendReplyFn: async (replyText) => {
+                  const { rows: waCfg } = await query('SELECT * FROM whatsapp_config ORDER BY id DESC LIMIT 1');
+                  if (!waCfg[0]) throw new Error('WhatsApp no configurado');
+                  const waToken = decrypt(waCfg[0].access_token, ENCRYPTION_KEY);
+                  return sendTextMessage({
+                    phoneNumberId: waCfg[0].phone_number_id,
+                    accessToken: waToken,
+                    to: targetPhone,
+                    text: replyText,
+                  });
+                },
+              }).catch((botErr) => console.error('[Webhook AI Bot Error]', botErr.message));
+            }
+
             console.log(`[Webhook] Mensaje entrante guardado. De: ${contact.name} (${fromPhone}) -> ${contentText}${isNewContact ? ' [NUEVO LEAD]' : ''}`);
           }
         }
@@ -543,11 +665,154 @@ app.post('/api/whatsapp/webhook', async (req, res) => {
 });
 
 // ------------------------------------------------------------------
+// AI PROXY & CONFIGURATION ENDPOINTS (SEGURO EN BACKEND)
+// ------------------------------------------------------------------
+
+const AI_PROVIDER_ENDPOINTS = {
+  deepseek: 'https://api.deepseek.com/chat/completions',
+  openai: 'https://api.openai.com/v1/chat/completions',
+  groq: 'https://api.groq.com/openai/v1/chat/completions',
+};
+
+const getEnvAiApiKey = (provider) => {
+  if (provider === 'deepseek') return process.env.DEEPSEEK_API_KEY || '';
+  if (provider === 'openai') return process.env.OPENAI_API_KEY || '';
+  if (provider === 'groq') return process.env.GROQ_API_KEY || '';
+  return '';
+};
+
+app.get('/api/ai/config', requireAuth, async (_req, res) => {
+  try {
+    const { rows } = await query("SELECT provider, model, api_key_encrypted FROM ai_config WHERE id = 'main'");
+    const row = rows[0];
+    const provider = row?.provider || 'deepseek';
+    const model = row?.model || 'deepseek-chat';
+    const hasDbKey = Boolean(row?.api_key_encrypted);
+    const hasEnvKey = Boolean(getEnvAiApiKey(provider));
+
+    res.json({
+      provider,
+      model,
+      configured: hasDbKey || hasEnvKey,
+      source: hasDbKey ? 'database' : (hasEnvKey ? 'env' : 'none'),
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/ai/config', requireAuth, requireRole(...MANAGER_ROLES), async (req, res) => {
+  try {
+    const { provider = 'deepseek', model = 'deepseek-chat', apiKey } = req.body;
+    if (!AI_PROVIDER_ENDPOINTS[provider]) {
+      return res.status(400).json({ error: 'Proveedor de IA no soportado.' });
+    }
+
+    let encryptedKey = null;
+    if (apiKey && typeof apiKey === 'string' && apiKey.trim() && !apiKey.startsWith('••••')) {
+      encryptedKey = encrypt(apiKey.trim(), ENCRYPTION_KEY);
+    }
+
+    if (encryptedKey) {
+      await query(
+        `INSERT INTO ai_config (id, provider, model, api_key_encrypted, updated_at)
+         VALUES ('main', $1, $2, $3, CURRENT_TIMESTAMP)
+         ON CONFLICT (id) DO UPDATE SET
+           provider = EXCLUDED.provider,
+           model = EXCLUDED.model,
+           api_key_encrypted = EXCLUDED.api_key_encrypted,
+           updated_at = CURRENT_TIMESTAMP`,
+        [provider, model, encryptedKey]
+      );
+    } else {
+      await query(
+        `INSERT INTO ai_config (id, provider, model, updated_at)
+         VALUES ('main', $1, $2, CURRENT_TIMESTAMP)
+         ON CONFLICT (id) DO UPDATE SET
+           provider = EXCLUDED.provider,
+           model = EXCLUDED.model,
+           updated_at = CURRENT_TIMESTAMP`,
+        [provider, model]
+      );
+    }
+
+    res.json({ success: true, message: 'Configuración de IA guardada de forma segura en el servidor.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/ai/generate', requireAuth, async (req, res) => {
+  try {
+    const { prompt, provider: reqProvider, model: reqModel, temperature = 0.7 } = req.body;
+    if (!prompt || typeof prompt !== 'string' || !prompt.trim()) {
+      return res.status(400).json({ error: 'El campo prompt es obligatorio.' });
+    }
+
+    const { rows } = await query("SELECT provider, model, api_key_encrypted FROM ai_config WHERE id = 'main'");
+    const dbConfig = rows[0];
+
+    const provider = reqProvider || dbConfig?.provider || 'deepseek';
+    const model = reqModel || dbConfig?.model || 'deepseek-chat';
+    const endpoint = AI_PROVIDER_ENDPOINTS[provider];
+
+    if (!endpoint) {
+      return res.status(400).json({ error: 'Proveedor de IA no soportado.' });
+    }
+
+    let apiKey = '';
+    if (dbConfig?.api_key_encrypted && (!reqProvider || reqProvider === dbConfig.provider)) {
+      try {
+        apiKey = decrypt(dbConfig.api_key_encrypted, ENCRYPTION_KEY);
+      } catch (e) {
+        console.warn('[AI Proxy] No se pudo desencriptar la API key almacenada:', e.message);
+      }
+    }
+    if (!apiKey) {
+      apiKey = getEnvAiApiKey(provider);
+    }
+
+    if (!apiKey) {
+      return res.status(400).json({
+        error: 'API Key de IA no configurada en el servidor. Configúrala en Administración > Modelos IA o en las variables de entorno del servidor.',
+      });
+    }
+
+    const upstream = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        messages: [{ role: 'user', content: prompt }],
+        temperature,
+      }),
+    });
+
+    if (!upstream.ok) {
+      const errData = await upstream.json().catch(() => ({}));
+      return res.status(upstream.status).json({
+        error: errData.error?.message || `Error en la API de ${provider}`,
+      });
+    }
+
+    const data = await upstream.json();
+    const content = data.choices?.[0]?.message?.content || 'No se pudo generar respuesta.';
+    res.json({ content, provider, model });
+  } catch (err) {
+    console.error('[AI Proxy Error]', err.message);
+    res.status(500).json({ error: err.message || 'Error interno al generar contenido con IA.' });
+  }
+});
+
+// ------------------------------------------------------------------
 // AI KNOWLEDGE BASE (pgvector) ENDPOINTS
 // ------------------------------------------------------------------
 
 // Insert knowledge entry (with optional embedding)
-app.post('/api/ai/knowledge', async (req, res) => {
+app.post('/api/ai/knowledge', requireAuth, requireRole(...MANAGER_ROLES), async (req, res) => {
   try {
     const { title, content, metadata, embedding } = req.body;
     if (!content) {
@@ -576,7 +841,7 @@ app.post('/api/ai/knowledge', async (req, res) => {
 });
 
 // Semantic search using pgvector cosine similarity
-app.post('/api/ai/knowledge/search', async (req, res) => {
+app.post('/api/ai/knowledge/search', requireAuth, async (req, res) => {
   try {
     const { embedding, limit = 5 } = req.body;
     if (!embedding || !Array.isArray(embedding)) {
@@ -600,7 +865,7 @@ app.post('/api/ai/knowledge/search', async (req, res) => {
 });
 
 // Full-text search fallback (no embeddings required)
-app.get('/api/ai/knowledge/search-text', async (req, res) => {
+app.get('/api/ai/knowledge/search-text', requireAuth, async (req, res) => {
   try {
     const q = req.query.q;
     if (!q) {
@@ -623,7 +888,7 @@ app.get('/api/ai/knowledge/search-text', async (req, res) => {
 });
 
 // List all knowledge entries
-app.get('/api/ai/knowledge', async (_req, res) => {
+app.get('/api/ai/knowledge', requireAuth, async (_req, res) => {
   try {
     const { rows } = await query(
       'SELECT id, title, content, metadata, created_at FROM ai_knowledge_embeddings ORDER BY created_at DESC LIMIT 100'
@@ -665,6 +930,7 @@ app.listen(PORT, '0.0.0.0', async () => {
 
   try {
     await initDb();
+    startRemindersScheduler();
   } catch (err) {
     console.error('⚠️ Error al inicializar base de datos PostgreSQL:', err.message);
   }

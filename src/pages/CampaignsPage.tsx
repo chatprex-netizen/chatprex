@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useCRM } from '../context/CRMContext';
+import { BACKEND_URL } from '../config';
+import { getAuthHeaders } from '../lib/api-client';
 import {
   Megaphone,
   Plus,
@@ -193,6 +195,25 @@ export const CampaignsPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<CampaignStatus | 'ALL'>('ALL');
 
+  useEffect(() => {
+    const loadCampaigns = async () => {
+      try {
+        const res = await fetch(`${BACKEND_URL}/api/campaigns`, {
+          headers: getAuthHeaders(),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data) && data.length > 0) {
+            setCampaigns(data);
+          }
+        }
+      } catch {
+        // mantiene seed local si backend no responde
+      }
+    };
+    loadCampaigns();
+  }, []);
+
   /* wizard state */
   const [wizardStep, setWizardStep] = useState(1);
   const [campaignName, setCampaignName] = useState('');
@@ -237,27 +258,60 @@ export const CampaignsPage: React.FC = () => {
     setView('wizard');
   };
 
-  const handleSendCampaign = () => {
+  const handleSendCampaign = async () => {
     setIsSending(true);
-    setTimeout(() => {
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/campaigns`, {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          name: campaignName,
+          templateId: selectedTemplateId,
+          templateName: selectedTemplate?.name || '',
+          language: selectedTemplate?.language || 'es',
+          recipientIds: selectedContactIds,
+          variableValues,
+          launchNow: true,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
       const newCampaign: Campaign = {
+        id: data.id || `camp-${Date.now()}`,
+        name: campaignName,
+        templateId: selectedTemplateId,
+        templateName: selectedTemplate?.name || '',
+        recipientCount: selectedContactIds.length,
+        recipientIds: selectedContactIds,
+        status: res.ok ? 'SENDING' : 'FAILED',
+        date: new Date().toLocaleDateString('es-ES'),
+        sentCount: 0,
+        deliveredCount: 0,
+        readCount: 0,
+        variableValues,
+      };
+      setCampaigns((prev) => [newCampaign, ...prev]);
+      setSendComplete(true);
+    } catch {
+      const fallbackCampaign: Campaign = {
         id: `camp-${Date.now()}`,
         name: campaignName,
         templateId: selectedTemplateId,
         templateName: selectedTemplate?.name || '',
         recipientCount: selectedContactIds.length,
         recipientIds: selectedContactIds,
-        status: 'COMPLETED',
+        status: 'FAILED',
         date: new Date().toLocaleDateString('es-ES'),
-        sentCount: selectedContactIds.length,
-        deliveredCount: selectedContactIds.length,
+        sentCount: 0,
+        deliveredCount: 0,
         readCount: 0,
         variableValues,
       };
-      setCampaigns((prev) => [newCampaign, ...prev]);
-      setIsSending(false);
+      setCampaigns((prev) => [fallbackCampaign, ...prev]);
       setSendComplete(true);
-    }, 2500);
+    } finally {
+      setIsSending(false);
+    }
   };
 
   const handleDeleteCampaign = (id: string) => {

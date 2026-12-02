@@ -10,9 +10,11 @@ import {
   MapPin, 
   CheckCircle2, 
   Coins, 
-  MessageSquare
+  MessageSquare,
+  FileDown
 } from 'lucide-react';
 import { useCRM } from '../../context/CRMContext';
+import { generatePropertyPDF } from '../../lib/pdfGenerator';
 
 interface PropertyDetailModalProps {
   isOpen: boolean;
@@ -27,7 +29,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
   property,
   onOpenEdit,
 }) => {
-  const { agents, conversations, sendMessage, setActiveConversationId } = useCRM();
+  const { agents, conversations, sendMessage, setActiveConversationId, appBranding } = useCRM();
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [sharedToast, setSharedToast] = useState(false);
 
@@ -215,13 +217,25 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
 
         {/* Action Buttons */}
         <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               onClick={handleShareWhatsApp}
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-all"
             >
               <MessageSquare className="w-3.5 h-3.5" />
               Enviar a Chat / WhatsApp
+            </button>
+            <button
+              onClick={() =>
+                generatePropertyPDF(property, {
+                  agent,
+                  companyName: appBranding?.appName || 'CasaYa Inmobiliaria',
+                })
+              }
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#004aad] hover:bg-[#003b8a] text-white text-xs font-bold shadow-sm transition-all"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              Ficha / Cotización PDF
             </button>
           </div>
 

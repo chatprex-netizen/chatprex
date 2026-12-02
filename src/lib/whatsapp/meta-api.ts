@@ -1,4 +1,5 @@
 import { WHATSAPP_API_BASE } from '../../config';
+import { getAuthHeaders } from '../api-client';
 
 const BACKEND_API_BASE = WHATSAPP_API_BASE;
 
@@ -15,7 +16,7 @@ export async function saveIntegrationConfig(config: {
 }) {
   const res = await fetch(`${BACKEND_API_BASE}/config`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(config),
   });
 
@@ -36,7 +37,7 @@ export async function testBackendConnection(config: {
 }) {
   const res = await fetch(`${BACKEND_API_BASE}/config/test`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(config),
   });
 
@@ -52,13 +53,15 @@ export async function testBackendConnection(config: {
  * Get active configuration from the backend (masked values).
  */
 export async function getIntegrationConfig() {
-  const res = await fetch(`${BACKEND_API_BASE}/config`);
+  const res = await fetch(`${BACKEND_API_BASE}/config`, {
+    headers: getAuthHeaders(),
+  });
   if (!res.ok) throw new Error('Error al obtener la configuración');
   return res.json();
 }
 
 /**
- * Send a message via our backend server (persists to SQLite, retries sandbox allowed list, triggers webhook updates).
+ * Send a message via our backend server (persists to PostgreSQL, retries sandbox allowed list, triggers webhook updates).
  */
 export async function sendMessageViaBackend(params: {
   conversation_id: string;
@@ -71,7 +74,7 @@ export async function sendMessageViaBackend(params: {
 }) {
   const res = await fetch(`${BACKEND_API_BASE}/send`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(params),
   });
 

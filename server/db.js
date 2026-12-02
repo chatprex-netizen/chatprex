@@ -6,20 +6,23 @@ dotenv.config();
 
 const { Pool } = pg;
 
-// Pool de conexión a PostgreSQL
-const defaultDbUrl = 'postgres://postgres:3bY4If0YW24C04Km6qMWmKg3yyIjaGg4W4KOBfKsszvNVai31bOpINZfi1vOvYNb@0u8pfcro0qgtx88dnxt4lvsk:5432/postgres';
-const rawDbUrl = process.env.DATABASE_URL || defaultDbUrl;
-const isConfigured = Boolean(process.env.DATABASE_URL || defaultDbUrl);
+// Pool de conexión a PostgreSQL (exclusivamente desde variable de entorno)
+const rawDbUrl = process.env.DATABASE_URL || '';
+const isConfigured = Boolean(rawDbUrl);
+
+if (!isConfigured) {
+  console.error('❌ [DB Error] DATABASE_URL no está configurada en las variables de entorno.');
+}
 
 export const pool = new Pool({
-  connectionString: rawDbUrl,
+  connectionString: rawDbUrl || undefined,
   ssl: (rawDbUrl.includes('render.com') ||
         rawDbUrl.includes('neon.tech') ||
         rawDbUrl.includes('supabase.co') ||
         rawDbUrl.includes('pooler.supabase.com') ||
         rawDbUrl.includes('sslmode=require') ||
         process.env.DB_SSL === 'true')
-    ? { rejectUnauthorized: false } 
+    ? { rejectUnauthorized: false }
     : false,
   connectionTimeoutMillis: 8000,
 });
@@ -74,6 +77,90 @@ export async function initDb() {
         app_secret TEXT,
         app_id TEXT,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    // 2b. Configuración encriptada de Proveedor IA
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS ai_config (
+        id TEXT PRIMARY KEY DEFAULT 'main',
+        provider TEXT NOT NULL DEFAULT 'deepseek',
+        model TEXT NOT NULL DEFAULT 'deepseek-chat',
+        api_key_encrypted TEXT,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    // 2c. Configuraciones encriptadas de Messenger, Instagram y HubSpot
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS messenger_config (
+        id SERIAL PRIMARY KEY,
+        page_id TEXT NOT NULL,
+        access_token TEXT NOT NULL,
+        verify_token TEXT,
+        app_secret TEXT,
+        app_id TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS instagram_config (
+        id SERIAL PRIMARY KEY,
+        ig_account_id TEXT NOT NULL,
+        access_token TEXT NOT NULL,
+        verify_token TEXT,
+        app_secret TEXT,
+        app_id TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS hubspot_config (
+        id SERIAL PRIMARY KEY,
+        hubspot_portal_id TEXT NOT NULL,
+        access_token TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    // 2d. Asistentes IA y Campañas Masivas
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS ai_assistants (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        bot_key TEXT,
+        assigned_project TEXT,
+        role_type TEXT DEFAULT 'orquestador',
+        provider TEXT DEFAULT 'deepseek',
+        model TEXT DEFAULT 'deepseek-chat',
+        active BOOLEAN DEFAULT FALSE,
+        personality TEXT,
+        manual_context TEXT,
+        settings JSONB DEFAULT '{}'::jsonb,
+        knowledge_files JSONB DEFAULT '[]'::jsonb,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS campaigns (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        template_id TEXT,
+        template_name TEXT NOT NULL,
+        language TEXT DEFAULT 'es',
+        recipient_ids JSONB DEFAULT '[]'::jsonb,
+        recipient_count INTEGER DEFAULT 0,
+        status TEXT DEFAULT 'DRAFT',
+        sent_count INTEGER DEFAULT 0,
+        failed_count INTEGER DEFAULT 0,
+        delivered_count INTEGER DEFAULT 0,
+        read_count INTEGER DEFAULT 0,
+        variable_values JSONB DEFAULT '{}'::jsonb,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        completed_at TIMESTAMP
       );
     `);
 
@@ -377,10 +464,26 @@ export async function initDb() {
       CREATE TABLE IF NOT EXISTS conversations (
         id TEXT PRIMARY KEY,
         contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+        channel TEXT DEFAULT 'whatsapp',
+        status TEXT DEFAULT 'open',
+        bot_paused BOOLEAN DEFAULT FALSE,
         last_message_text TEXT,
         last_message_at TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
+    `);
+
+    for (const alterSql of [
+      "ALTER TABLE conversations ADD COLUMN IF NOT EXISTS channel TEXT DEFAULT 'whatsapp';",
+      "ALTER TABLE conversations ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'open';",
+      "ALTER TABLE conversations ADD COLUMN IF NOT EXISTS bot_paused BOOLEAN DEFAULT FALSE;",
+    ]) {
+      try {
+        await client.query(alterSql);
+      } catch {}
+    }
+
+    await client.query(`
 
       CREATE TABLE IF NOT EXISTS messages (
         id TEXT PRIMARY KEY,

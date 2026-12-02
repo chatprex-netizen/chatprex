@@ -15,6 +15,7 @@ import { AdminProjects } from '../components/admin/AdminProjects';
 import { AdminPipelineStages } from '../components/admin/AdminPipelineStages';
 import { AdminLeadChannels } from '../components/admin/AdminLeadChannels';
 import { useCRM } from '../context/CRMContext';
+import { saveAIConfigToServer } from '../lib/aiService';
 import { AdminBranding } from '../components/admin/AdminBranding';
 import { AdminPortalWeb } from '../components/admin/AdminPortalWeb';
 
@@ -215,7 +216,14 @@ export const AdministrationPage: React.FC = () => {
             </div>
             <div className="flex justify-end pt-2">
               <button 
-                onClick={() => addNotification('Configuración Guardada', 'La configuración del modelo de IA ha sido actualizada.', 'success')}
+                onClick={async () => {
+                  try {
+                    await saveAIConfigToServer(aiConfig);
+                    addNotification('Configuración Guardada', 'La configuración y llave de IA se guardaron encriptadas en el servidor.', 'success');
+                  } catch (err) {
+                    addNotification('Error al Guardar', err instanceof Error ? err.message : 'No se pudo guardar la configuración de IA.', 'error');
+                  }
+                }}
                 className="px-4 py-2 bg-[#004aad] hover:bg-[#003b8a] text-white text-xs font-bold rounded-lg shadow-sm"
               >
                 Guardar Configuración IA

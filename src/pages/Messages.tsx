@@ -1,4 +1,5 @@
 import { BACKEND_URL } from '../config';
+import { getAuthHeaders, getStoredAuthToken } from '../lib/api-client';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useCRM } from '../context/CRMContext';
 import { 
@@ -67,10 +68,12 @@ export const MessagesPage: React.FC = () => {
   const [filterTab, setFilterTab] = useState<'all' | 'whatsapp' | 'instagram' | 'webchat'>('all');
   const [searchContact, setSearchContact] = useState('');
 
-  // 1. Fetch conversations from local Express / SQLite server
+  // 1. Fetch conversations from backend server (authenticated)
   const fetchBackendConversations = useCallback(async () => {
     try {
-      const res = await fetch(`${BACKEND_URL}/api/whatsapp/conversations`);
+      const res = await fetch(`${BACKEND_URL}/api/whatsapp/conversations`, {
+        headers: getAuthHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         setServerConversations(data);
@@ -84,12 +87,14 @@ export const MessagesPage: React.FC = () => {
     }
   }, []);
 
-  // 2. Fetch messages for active conversation from local server
+  // 2. Fetch messages for active conversation from backend server (authenticated)
   const fetchBackendMessages = useCallback(async (convId: string) => {
     if (!convId) return;
     setLoadingMessages(true);
     try {
-      const res = await fetch(`${BACKEND_URL}/api/whatsapp/conversations/${convId}/messages`);
+      const res = await fetch(`${BACKEND_URL}/api/whatsapp/conversations/${convId}/messages`, {
+        headers: getAuthHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         setServerMessages(data);
@@ -101,16 +106,38 @@ export const MessagesPage: React.FC = () => {
     }
   }, []);
 
-  // Polling conversations & active messages every 3 seconds for real-time Meta webhooks
+  // Real-time SSE stream + fallback polling cada 15s
   useEffect(() => {
     fetchBackendConversations();
+
+    const token = getStoredAuthToken();
+    let eventSource: EventSource | null = null;
+    if (token && typeof EventSource !== 'undefined') {
+      try {
+        eventSource = new EventSource(`${BACKEND_URL}/api/events/stream?token=${encodeURIComponent(token)}`);
+        eventSource.addEventListener('message:new', (evt: MessageEvent) => {
+          try {
+            const payload = JSON.parse(evt.data);
+            fetchBackendConversations();
+            if (payload.conversationId && payload.conversationId === activeConversationId) {
+              fetchBackendMessages(payload.conversationId);
+            }
+          } catch {}
+        });
+      } catch {}
+    }
+
     const interval = setInterval(() => {
       fetchBackendConversations();
       if (activeConversationId && useBackend) {
         fetchBackendMessages(activeConversationId);
       }
-    }, 3000);
-    return () => clearInterval(interval);
+    }, 15000);
+
+    return () => {
+      clearInterval(interval);
+      if (eventSource) eventSource.close();
+    };
   }, [fetchBackendConversations, fetchBackendMessages, activeConversationId, useBackend]);
 
   // When activeConversationId changes, fetch messages immediately

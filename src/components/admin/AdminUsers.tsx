@@ -3,6 +3,7 @@ import {
   Plus, Edit2, Trash2, Check, Upload, Image as ImageIcon, Camera, RefreshCw, X, Shield, Phone, Mail, User
 } from 'lucide-react';
 import { useCRM } from '../../context/CRMContext';
+import { uploadImageFile } from '../../lib/upload';
 import { Agent } from '../../types';
 import { Modal } from '../common/Modal';
 
@@ -78,35 +79,9 @@ export const AdminUsers: React.FC = () => {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const img = new Image();
-      img.onload = () => {
-        // Redimensionar y recortar a cuadrado 1:1 de 400x400 máx
-        const canvas = document.createElement('canvas');
-        const MAX_SIZE = 400;
-        const width = img.width;
-        const height = img.height;
-        
-        const minDim = Math.min(width, height);
-        const startX = (width - minDim) / 2;
-        const startY = (height - minDim) / 2;
-
-        canvas.width = Math.min(minDim, MAX_SIZE);
-        canvas.height = Math.min(minDim, MAX_SIZE);
-
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = 'high';
-          ctx.drawImage(img, startX, startY, minDim, minDim, 0, 0, canvas.width, canvas.height);
-          const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
-          setAvatar(dataUrl);
-        }
-      };
-      img.src = event.target?.result as string;
-    };
-    reader.readAsDataURL(file);
+    uploadImageFile(file, 'avatars', { maxWidth: 400, quality: 0.85 })
+      .then((uploadedUrl) => setAvatar(uploadedUrl))
+      .catch(() => alert('No se pudo procesar la imagen seleccionada.'));
 
     // Resetear valor para permitir volver a seleccionar el mismo archivo si se desea
     if (fileInputRef.current) {

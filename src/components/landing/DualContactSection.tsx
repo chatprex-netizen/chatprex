@@ -1,17 +1,36 @@
 import React, { useState } from 'react';
 import { MessageCircle, Building2, UserPlus, CheckCircle2, Sparkles } from 'lucide-react';
-import { useCRM } from '../../context/CRMContext';
+import { BACKEND_URL } from '../../config';
 
 interface DualContactSectionProps {
   currency: 'S/' | 'USD';
   onSendMessage: (msg: string) => void;
 }
 
+async function submitPublicLead(payload: Record<string, any>) {
+  const url = `${BACKEND_URL}/api/public/leads`;
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  } catch {
+    if (typeof window !== 'undefined' && BACKEND_URL !== window.location.origin) {
+      await fetch(`${window.location.origin}/api/public/leads`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }).catch(() => {});
+    }
+  }
+}
+
 export const DualContactSection: React.FC<DualContactSectionProps> = ({
   currency,
   onSendMessage,
 }) => {
-  const { addContact } = useCRM();
   const [activeTab, setActiveTab] = useState<'comprador' | 'vendedor'>('comprador');
 
   // Formulario Comprador
@@ -34,26 +53,19 @@ export const DualContactSection: React.FC<DualContactSectionProps> = ({
   const handleSubmitBuyer = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    // 1. Registro automático en la base de contactos del CRM con canal "Web"
+    // 1. Registro automático vía endpoint público con asignación Round-Robin y creación de Deal
     try {
-      if (addContact) {
-        await addContact({
-          name: buyerName || 'Contacto Web Comprador',
-          phone: buyerPhone || '',
-          email: '',
-          type: 'comprador',
-          channel: 'Web',
-          budget: Number(buyerBudget.replace(/\D/g, '')) || 0,
-          currency: currency === 'S/' ? 'PEN' : 'USD',
-          preferredZones: buyerZone ? [buyerZone] : [],
-          preferredTypes: [buyerType as any],
-          leadScore: 50,
-          leadTemperature: 'interesado',
-          notes: `[Captación Web CasaYa]\nBusca: ${buyerType}\nZona: ${buyerZone || 'No especificada'}\nPresupuesto: ${currency} ${buyerBudget || '0'}`,
-          assignedAgentId: 'agent-1',
-          pipelineStage: 'nuevo_prospecto',
-        });
-      }
+      await submitPublicLead({
+        name: buyerName || 'Contacto Web Comprador',
+        phone: buyerPhone || '',
+        type: 'comprador',
+        budget: Number(buyerBudget.replace(/\D/g, '')) || 0,
+        currency: currency === 'S/' ? 'PEN' : 'USD',
+        preferredZones: buyerZone ? [buyerZone] : [],
+        preferredTypes: [buyerType],
+        interestedProperty: buyerType,
+        notes: `[Captación Web CasaYa]\nBusca: ${buyerType}\nZona: ${buyerZone || 'No especificada'}\nPresupuesto: ${currency} ${buyerBudget || '0'}`,
+      });
     } catch (err) {
       console.warn('No se pudo autoguardar contacto en CRM:', err);
     }
@@ -68,26 +80,19 @@ export const DualContactSection: React.FC<DualContactSectionProps> = ({
   const handleSubmitSeller = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    // 1. Registro automático en la base de contactos del CRM con canal "Web"
+    // 1. Registro automático vía endpoint público con asignación Round-Robin y creación de Deal
     try {
-      if (addContact) {
-        await addContact({
-          name: sellerName || 'Contacto Web Propietario',
-          phone: sellerPhone || '',
-          email: '',
-          type: 'propietario',
-          channel: 'Web',
-          budget: Number(propertyEstimatedPrice.replace(/\D/g, '')) || 0,
-          currency: currency === 'S/' ? 'PEN' : 'USD',
-          preferredZones: propertyLocation ? [propertyLocation] : [],
-          preferredTypes: [propertyType as any],
-          leadScore: 60,
-          leadTemperature: 'interesado',
-          notes: `[Captación Web CasaYa - Propietario]\nInmueble: ${propertyType}\nUbicación: ${propertyLocation || 'No especificada'}\nPrecio estimado: ${currency} ${propertyEstimatedPrice || '0'}\nTítulo SUNARP: ${hasSunarpTitle ? 'Sí' : 'En trámite'}`,
-          assignedAgentId: 'agent-1',
-          pipelineStage: 'nuevo_prospecto',
-        });
-      }
+      await submitPublicLead({
+        name: sellerName || 'Contacto Web Propietario',
+        phone: sellerPhone || '',
+        type: 'propietario',
+        budget: Number(propertyEstimatedPrice.replace(/\D/g, '')) || 0,
+        currency: currency === 'S/' ? 'PEN' : 'USD',
+        preferredZones: propertyLocation ? [propertyLocation] : [],
+        preferredTypes: [propertyType],
+        interestedProperty: `${propertyType} en ${propertyLocation || 'Perú'}`,
+        notes: `[Captación Web CasaYa - Propietario]\nInmueble: ${propertyType}\nUbicación: ${propertyLocation || 'No especificada'}\nPrecio estimado: ${currency} ${propertyEstimatedPrice || '0'}\nTítulo SUNARP: ${hasSunarpTitle ? 'Sí' : 'En trámite'}`,
+      });
     } catch (err) {
       console.warn('No se pudo autoguardar contacto en CRM:', err);
     }

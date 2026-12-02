@@ -33,3 +33,9 @@ node_modules/
 /test-results/
 /blob-report/
 /playwright/.cache/
+
+# Uploads & server artifacts
+/uploads/
+/server/dist/
+/server/node_modules/
+/server/.env

@@ -13,6 +13,7 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { useCRM } from '../../context/CRMContext';
+import { uploadImageFile } from '../../lib/upload';
 import { HeroImageItem, PortalConfig } from '../../types';
 
 export const AdminPortalWeb: React.FC = () => {
@@ -59,28 +60,28 @@ export const AdminPortalWeb: React.FC = () => {
   const heroFileInputRef = useRef<HTMLInputElement>(null);
   const [savedSuccess, setSavedSuccess] = useState(false);
 
-  // Subir imagen para Hero Banner desde la PC
-  const handleHeroFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Subir imagen para Hero Banner desde la PC (comprimida + almacenada en servidor)
+  const handleHeroFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 5 * 1024 * 1024) {
-      addNotification('Archivo pesado', 'Te recomendamos usar imágenes de menos de 5MB.', 'warning');
+    if (file.size > 8 * 1024 * 1024) {
+      addNotification('Archivo pesado', 'Te recomendamos usar imágenes de menos de 8MB.', 'warning');
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const base64Url = reader.result as string;
+    try {
+      const uploadedUrl = await uploadImageFile(file, 'portal', { maxWidth: 1600, quality: 0.84 });
       const newImg: HeroImageItem = {
         id: `hero-${Date.now()}`,
-        url: base64Url,
+        url: uploadedUrl,
         label: file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' '),
       };
       setHeroImages(prev => [...prev, newImg]);
-      addNotification('Imagen cargada', 'La imagen fue añadida al carrusel del banner.', 'success');
-    };
-    reader.readAsDataURL(file);
+      addNotification('Imagen optimizada y cargada', 'La imagen fue optimizada y añadida al carrusel del banner.', 'success');
+    } catch {
+      addNotification('Error al subir imagen', 'No se pudo procesar el archivo seleccionado.', 'error');
+    }
     e.target.value = '';
   };
 

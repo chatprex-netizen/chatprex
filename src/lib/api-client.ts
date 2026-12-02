@@ -1,6 +1,40 @@
-import { CRM_API_BASE } from '../config';
+import { BACKEND_URL, CRM_API_BASE } from '../config';
 
 const API_BASE_URL = CRM_API_BASE;
+
+export function getStoredAuthToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  return localStorage.getItem('casaya_auth_token') || localStorage.getItem('prexup_auth_token');
+}
+
+export function getAuthHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const token = getStoredAuthToken();
+  const headers: Record<string, string> = { ...extra };
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  return headers;
+}
+
+export async function fetchPublicApi<T>(endpoint: string): Promise<T> {
+  const primaryUrl = `${BACKEND_URL}/api/public${endpoint}`;
+  let response: Response;
+  try {
+    response = await fetch(primaryUrl, { headers: { 'Content-Type': 'application/json' } });
+  } catch {
+    if (typeof window !== 'undefined' && BACKEND_URL !== window.location.origin) {
+      response = await fetch(`${window.location.origin}/api/public${endpoint}`, {
+        headers: { 'Content-Type': 'application/json' },
+      });
+    } else {
+      throw new Error('Error de conexión con el servidor público');
+    }
+  }
+  if (!response.ok) {
+    throw new ApiError(response.status, `Error ${response.status}`);
+  }
+  return response.json();
+}
 
 interface FetchOptions extends Omit<RequestInit, 'body'> {
   body?: any;

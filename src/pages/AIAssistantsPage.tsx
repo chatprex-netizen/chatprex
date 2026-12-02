@@ -1,4 +1,6 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import { BACKEND_URL } from '../config';
+import { getAuthHeaders } from '../lib/api-client';
 import {
   Bot,
   Plus,
@@ -277,10 +279,48 @@ export const AIAssistantsPage: React.FC = () => {
     updateSelected({ settings: { ...selected.settings, ...patch } });
   };
 
-  const handleSave = () => {
+  useEffect(() => {
+    const loadAssistants = async () => {
+      try {
+        const res = await fetch(`${BACKEND_URL}/api/ai/assistants`, {
+          headers: getAuthHeaders(),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data) && data.length > 0) {
+            setAssistants(
+              data.map((a: any) => ({
+                ...INITIAL_ASSISTANTS[0],
+                ...a,
+                apiKey: '••••••••••••••••',
+                deepseekKey: '',
+              }))
+            );
+          }
+        }
+      } catch {
+        // mantiene configuración local si backend no responde
+      }
+    };
+    loadAssistants();
+  }, []);
+
+  const handleSave = async () => {
     setIsSaving(true);
     localStorage.setItem('prexup_ai_assistants_v2', JSON.stringify(assistants));
-    setTimeout(() => setIsSaving(false), 800);
+    try {
+      for (const assistant of assistants) {
+        await fetch(`${BACKEND_URL}/api/ai/assistants`, {
+          method: 'POST',
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify(assistant),
+        });
+      }
+    } catch (err) {
+      console.warn('No se pudo sincronizar asistentes IA con PostgreSQL:', err);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleResetToDefaults = () => {
