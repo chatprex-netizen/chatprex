@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useCRM } from '../context/CRMContext';
 import { Contract } from '../types';
 import { Badge } from '../components/common/Badge';
 import { ContractModal } from '../components/contracts/ContractModal';
 import { ContractDetailModal } from '../components/contracts/ContractDetailModal';
+import { ClientsPanel } from '../components/finances/ClientsPanel';
 import { generateContractLegalPDF } from '../lib/pdfGenerator';
 import { 
   Plus, 
@@ -15,12 +16,14 @@ import {
   List,
   Building,
   User,
+  UserCheck,
   Eye,
   Scroll
 } from 'lucide-react';
 
 interface ContractsPageProps {
   onOpenNewContractModal?: () => void;
+  initialTab?: 'contracts' | 'clients';
 }
 
 const CONTRACT_STATUS_CONFIG: Record<string, { label: string; color: string; bgLight: string; border: string; dot: string }> = {
@@ -61,7 +64,7 @@ const CONTRACT_STATUS_CONFIG: Record<string, { label: string; color: string; bgL
   },
 };
 
-export const ContractsPage: React.FC<ContractsPageProps> = () => {
+export const ContractsPage: React.FC<ContractsPageProps> = ({ initialTab = 'contracts' }) => {
   const { 
     contracts, 
     deleteContract, 
@@ -70,6 +73,12 @@ export const ContractsPage: React.FC<ContractsPageProps> = () => {
     setSearchQuery,
     properties
   } = useCRM();
+
+  const [activeTab, setActiveTab] = useState<'contracts' | 'clients'>(initialTab);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   const [selectedType, setSelectedType] = useState<string>('all');
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
@@ -122,18 +131,55 @@ export const ContractsPage: React.FC<ContractsPageProps> = () => {
     <div className="space-y-3.5 animate-fade-in text-xs">
       {/* Header, Search & Filters all grouped in the single top box */}
       <div className="p-3.5 sm:p-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-card space-y-3">
-        {/* Top Row: Title + Actions */}
+        {/* Top Row: Title + Tabs + Actions */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <FileText className="w-4 h-4 text-[#004aad]" />
-              <span>Contratos</span>
-            </h2>
-            <p className="text-[11px] text-slate-400 font-normal">
-              {contracts.length} documentos · S/ {totalAmount.toLocaleString()}
-            </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <div>
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                {activeTab === 'contracts' ? (
+                  <FileText className="w-4 h-4 text-[#004aad]" />
+                ) : (
+                  <UserCheck className="w-4 h-4 text-[#004aad]" />
+                )}
+                <span>{activeTab === 'contracts' ? 'Contratos' : 'Clientes Compradores'}</span>
+              </h2>
+              <p className="text-[11px] text-slate-400 font-normal">
+                {activeTab === 'contracts'
+                  ? `${contracts.length} documentos · S/ ${totalAmount.toLocaleString()}`
+                  : 'Registro y expediente legal de titulares y cónyuges compradores'}
+              </p>
+            </div>
+
+            {/* Sub-tabs: Contratos | Clientes Compradores */}
+            <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => setActiveTab('contracts')}
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+                  activeTab === 'contracts'
+                    ? 'bg-white dark:bg-slate-900 text-[#004aad] dark:text-blue-400 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>Contratos</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('clients')}
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+                  activeTab === 'clients'
+                    ? 'bg-white dark:bg-slate-900 text-[#004aad] dark:text-blue-400 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                }`}
+              >
+                <UserCheck className="w-3.5 h-3.5" />
+                <span>Clientes</span>
+              </button>
+            </div>
           </div>
 
+          {activeTab === 'contracts' && (
           <div className="flex items-center gap-2">
             {/* Search/Filter Toggle Button */}
             <button
@@ -192,10 +238,11 @@ export const ContractsPage: React.FC<ContractsPageProps> = () => {
               <span className="sm:hidden">Nuevo</span>
             </button>
           </div>
+          )}
         </div>
 
         {/* Bottom Row: Search Box & Filter Selectors (Hidden by default) */}
-        {showFilters && (
+        {activeTab === 'contracts' && showFilters && (
           <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-2 items-center animate-fade-in">
             {/* Quick Search */}
             <div className="relative w-full sm:w-[40%] min-w-[200px]">
@@ -242,7 +289,9 @@ export const ContractsPage: React.FC<ContractsPageProps> = () => {
         )}
       </div>
 
-      {viewMode === 'grid' ? (
+      {activeTab === 'clients' ? (
+        <ClientsPanel />
+      ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3">
           {filteredContracts.length === 0 ? (
             <div className="col-span-full p-8 text-center bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 text-slate-400">

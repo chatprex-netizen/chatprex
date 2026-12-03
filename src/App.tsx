@@ -291,11 +291,10 @@ export const App: React.FC = () => {
           />
         );
       case 'pipeline':
+      case 'contacts':
         return (
-          <ContactsPage
-            initialViewMode="kanban"
-            onOpenNewContactModal={() => setIsContactModalOpen(true)}
-            onNavigateToChat={() => navigate('messages')}
+          <PipelinePage
+            onOpenNewDealModal={() => setIsDealModalOpen(true)}
           />
         );
       case 'tasks':
@@ -306,28 +305,8 @@ export const App: React.FC = () => {
         );
       case 'messages':
         return <MessagesPage />;
-      case 'contacts':
-        return (
-          <ContactsPage
-            initialViewMode="grid"
-            onOpenNewContactModal={() => setIsContactModalOpen(true)}
-            onNavigateToChat={() => navigate('messages')}
-          />
-        );
       case 'clients':
-        return (
-          <div className="space-y-4 animate-fade-in">
-            <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-card">
-              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                Clientes Compradores & Titulares
-              </h2>
-              <p className="text-[11px] text-slate-400">
-                Expediente legal de titulares y cónyuges vinculados a contratos, separaciones y cobranzas (separados de Leads).
-              </p>
-            </div>
-            <ClientsPanel />
-          </div>
-        );
+        return <ContractsPage initialTab="clients" />;
       case 'calendar':
         return (
           <CalendarPage
