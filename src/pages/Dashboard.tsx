@@ -13,6 +13,7 @@ import { Badge } from '../components/common/Badge';
 import { useCRM } from '../context/CRMContext';
 import { Page } from '../types';
 import { exportToCSV } from '../lib/exportUtils';
+import { DashboardBIWidget } from '../components/dashboard/DashboardBIWidget';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip as RechartsTooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
 
 interface DashboardProps {
@@ -439,6 +440,9 @@ export const DashboardPage: React.FC<DashboardProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Analítica Gerencial BI (Cartera por Línea, Flujo de Caja, Ranking Asesores) */}
+      <DashboardBIWidget />
     </div>
   );
 };

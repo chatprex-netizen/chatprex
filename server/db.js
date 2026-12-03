@@ -459,6 +459,135 @@ export async function initDb() {
       );
     `);
 
+    // 16b. Tablas CRM — Reservas / Separaciones con Bloqueo Temporal
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS reservations (
+        id TEXT PRIMARY KEY,
+        property_id TEXT NOT NULL,
+        contact_id TEXT,
+        client_name TEXT,
+        client_phone TEXT,
+        agent_id TEXT,
+        agent_name TEXT,
+        amount NUMERIC(14,2) DEFAULT 0,
+        currency TEXT DEFAULT 'PEN',
+        voucher_ref TEXT,
+        status TEXT CHECK(status IN ('activa', 'convertida', 'vencida', 'cancelada')) DEFAULT 'activa',
+        reserved_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        expires_at TIMESTAMP NOT NULL,
+        notes TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    // 16c. Tablas CRM — Registro de Auditoría (Audit Log)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS audit_logs (
+        id TEXT PRIMARY KEY,
+        actor_id TEXT,
+        actor_name TEXT,
+        actor_role TEXT,
+        action TEXT NOT NULL,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT,
+        summary TEXT NOT NULL,
+        metadata JSONB DEFAULT '{}'::jsonb,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs (created_at DESC);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_reservations_status_expires ON reservations (status, expires_at);`);
+
+    // 16d. Tablas ARM — Clientes Compradores / Titulares (separados de Leads/Contacts)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS clients (
+        id TEXT PRIMARY KEY,
+        lead_id TEXT,
+        document_type TEXT DEFAULT 'DNI',
+        document_number TEXT,
+        full_name TEXT NOT NULL,
+        birth_date TEXT,
+        nationality TEXT DEFAULT 'Peruana',
+        marital_status TEXT CHECK(marital_status IN ('soltero', 'casado', 'conviviente', 'divorciado', 'viudo')) DEFAULT 'soltero',
+        occupation TEXT,
+        phone TEXT,
+        email TEXT,
+        address TEXT,
+        district TEXT,
+        city TEXT DEFAULT 'Arequipa',
+        spouse_document_type TEXT DEFAULT 'DNI',
+        spouse_document_number TEXT,
+        spouse_full_name TEXT,
+        spouse_phone TEXT,
+        spouse_email TEXT,
+        spouse_occupation TEXT,
+        marriage_regime TEXT DEFAULT 'sociedad_gananciales',
+        assigned_agent_id TEXT,
+        notes TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    // 16e. Tablas ARM — Cronograma de Pagos y Cobranzas por Cliente/Contrato
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS payment_schedules (
+        id TEXT PRIMARY KEY,
+        contract_id TEXT,
+        client_id TEXT NOT NULL,
+        property_id TEXT,
+        installment_number INTEGER DEFAULT 1,
+        concept TEXT NOT NULL,
+        due_date TEXT NOT NULL,
+        amount NUMERIC(14,2) DEFAULT 0,
+        paid_amount NUMERIC(14,2) DEFAULT 0,
+        currency TEXT DEFAULT 'PEN',
+        status TEXT CHECK(status IN ('pendiente', 'parcial', 'pagado', 'vencido')) DEFAULT 'pendiente',
+        paid_at TIMESTAMP,
+        payment_method TEXT,
+        voucher_ref TEXT,
+        notes TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    // 16f. Tablas ARM — Liquidación de Comisiones (Inmobiliaria y Asesores)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS commission_settlements (
+        id TEXT PRIMARY KEY,
+        contract_id TEXT,
+        property_id TEXT,
+        client_id TEXT,
+        agent_id TEXT,
+        agent_name TEXT,
+        portfolio_type TEXT DEFAULT 'corretaje',
+        sale_amount NUMERIC(14,2) DEFAULT 0,
+        agency_commission_pct NUMERIC(5,2) DEFAULT 0,
+        agency_commission_amount NUMERIC(14,2) DEFAULT 0,
+        agent_split_pct NUMERIC(5,2) DEFAULT 0,
+        agent_commission_amount NUMERIC(14,2) DEFAULT 0,
+        currency TEXT DEFAULT 'PEN',
+        status TEXT CHECK(status IN ('pendiente', 'aprobada', 'pagada')) DEFAULT 'pendiente',
+        paid_at TIMESTAMP,
+        notes TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    // Relacionar client_id y contract_id en tablas existentes (contracts, reservations, finance_transactions)
+    for (const relSql of [
+      'ALTER TABLE contracts ADD COLUMN IF NOT EXISTS client_id TEXT;',
+      'ALTER TABLE reservations ADD COLUMN IF NOT EXISTS client_id TEXT;',
+      'ALTER TABLE finance_transactions ADD COLUMN IF NOT EXISTS client_id TEXT;',
+      'ALTER TABLE finance_transactions ADD COLUMN IF NOT EXISTS contract_id TEXT;',
+      'CREATE INDEX IF NOT EXISTS idx_payment_schedules_client ON payment_schedules (client_id, due_date);',
+      'CREATE INDEX IF NOT EXISTS idx_clients_doc ON clients (document_number);',
+    ]) {
+      try {
+        await client.query(relSql);
+      } catch {}
+    }
+
     // 17. Tablas WhatsApp — Conversaciones y Mensajes
     await client.query(`
       CREATE TABLE IF NOT EXISTS conversations (
@@ -675,6 +804,14 @@ export async function initDb() {
       { name: 'sold_percentage', type: 'NUMERIC(5,2)' },
       { name: 'is_project', type: 'BOOLEAN DEFAULT FALSE' },
       { name: 'is_public', type: 'BOOLEAN DEFAULT TRUE' },
+      { name: 'portfolio_type', type: 'TEXT DEFAULT \'propio\'' },
+      { name: 'owner_contact_id', type: 'TEXT' },
+      { name: 'owner_name', type: 'TEXT' },
+      { name: 'owner_phone', type: 'TEXT' },
+      { name: 'exclusivity_type', type: 'TEXT DEFAULT \'no_exclusivo\'' },
+      { name: 'exclusivity_until', type: 'TEXT' },
+      { name: 'map_x', type: 'NUMERIC(6,2)' },
+      { name: 'map_y', type: 'NUMERIC(6,2)' },
     ];
     for (const col of propertyMigrationCols) {
       try {
@@ -704,6 +841,10 @@ export async function initDb() {
       { name: 'is_public', type: 'BOOLEAN DEFAULT TRUE' },
       { name: 'featured', type: 'BOOLEAN DEFAULT FALSE' },
       { name: 'is_project', type: 'BOOLEAN DEFAULT TRUE' },
+      { name: 'portfolio_type', type: 'TEXT DEFAULT \'propio\'' },
+      { name: 'category', type: 'TEXT' },
+      { name: 'commission_pct', type: 'NUMERIC(5,2) DEFAULT 0' },
+      { name: 'masterplan_url', type: 'TEXT' },
     ];
     for (const col of projectMigrationCols) {
       try {

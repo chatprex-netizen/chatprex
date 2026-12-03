@@ -64,13 +64,19 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
   onClose,
   propertyToEdit,
 }) => {
-  const { addProperty, updateProperty, addNotification, agents, projects } = useCRM();
+  const { addProperty, updateProperty, addNotification, agents, projects, contacts } = useCRM();
 
   const [formData, setFormData] = useState({
     code: '',
     title: '',
     projectId: '',
     projectName: '',
+    portfolioType: 'propio' as 'propio' | 'corretaje' | 'desarrollador',
+    ownerContactId: '',
+    ownerName: '',
+    ownerPhone: '',
+    exclusivityType: 'no_exclusivo' as 'exclusivo' | 'no_exclusivo',
+    exclusivityUntil: '',
     unitFeature: '',
     description: '',
     type: 'terreno' as PropertyType,
@@ -84,7 +90,7 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
     parkingSpots: '' as string | number,
     status: 'disponible' as PropertyStatus,
     agentId: agents[0]?.id || '',
-    commissionPct: 5.0,
+    commissionPct: 4.0,
     notes: '',
   });
 
@@ -97,6 +103,12 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
         title: propertyToEdit.title || '',
         projectId: propertyToEdit.projectId || '',
         projectName: propertyToEdit.projectName || '',
+        portfolioType: propertyToEdit.portfolioType || (propertyToEdit.projectId ? 'desarrollador' : 'corretaje'),
+        ownerContactId: propertyToEdit.ownerContactId || '',
+        ownerName: propertyToEdit.ownerName || '',
+        ownerPhone: propertyToEdit.ownerPhone || '',
+        exclusivityType: propertyToEdit.exclusivityType || 'no_exclusivo',
+        exclusivityUntil: propertyToEdit.exclusivityUntil || '',
         unitFeature: propertyToEdit.unitFeature || (propertyToEdit.features && propertyToEdit.features[0]) || '',
         description: propertyToEdit.description || '',
         type: propertyToEdit.type || 'terreno',
@@ -110,16 +122,23 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
         parkingSpots: propertyToEdit.parkingSpots || '',
         status: propertyToEdit.status || 'disponible',
         agentId: propertyToEdit.agentId || agents[0]?.id || '',
-        commissionPct: propertyToEdit.commissionPct || 5.0,
+        commissionPct: propertyToEdit.commissionPct ?? 4.0,
         notes: propertyToEdit.notes || '',
       });
     } else {
       const codeNumber = Math.floor(100 + Math.random() * 900);
+      const defaultProj = projects[0];
       setFormData({
         code: `UND-${new Date().getFullYear()}-${codeNumber}`,
         title: '',
-        projectId: projects[0]?.id || '',
-        projectName: projects[0]?.name || '',
+        projectId: defaultProj?.id || '',
+        projectName: defaultProj?.name || '',
+        portfolioType: defaultProj ? (defaultProj.portfolioType || 'desarrollador') : 'corretaje',
+        ownerContactId: '',
+        ownerName: '',
+        ownerPhone: '',
+        exclusivityType: 'no_exclusivo',
+        exclusivityUntil: '',
         unitFeature: '',
         description: '',
         type: 'terreno',
@@ -133,7 +152,7 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
         parkingSpots: '',
         status: 'disponible',
         agentId: agents[0]?.id || '',
-        commissionPct: 5.0,
+        commissionPct: defaultProj?.commissionPct ?? 4.0,
         notes: '',
       });
     }
@@ -146,6 +165,8 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
       projectId: projId,
       projectName: selected ? selected.name : '',
       currency: (selected?.currency as any) || prev.currency,
+      portfolioType: selected ? (selected.portfolioType || 'desarrollador') : 'corretaje',
+      commissionPct: selected && selected.commissionPct ? Number(selected.commissionPct) : prev.commissionPct,
     }));
   };
 
@@ -224,24 +245,41 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
           </div>
         )}
         
-        {/* Selector de Proyecto Perteneciente */}
-        <div>
-          <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
-            <Building2 className="w-3.5 h-3.5 text-[#1154FF]" />
-            <span>Proyecto / Desarrollo Perteneciente</span>
-          </label>
-          <select
-            value={formData.projectId}
-            onChange={(e) => handleProjectSelect(e.target.value)}
-            className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:border-[#1154FF] outline-none text-slate-900 dark:text-slate-100 font-semibold"
-          >
-            <option value="">(Ninguno - Propiedad Independiente)</option>
-            {projects.map((proj) => (
-              <option key={proj.id} value={proj.id}>
-                {proj.name} ({proj.developer || 'Desarrollo'})
-              </option>
-            ))}
-          </select>
+        {/* Selector de Proyecto Perteneciente + Línea de Negocio */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
+              <Building2 className="w-3.5 h-3.5 text-[#1154FF]" />
+              <span>Proyecto / Desarrollo Perteneciente</span>
+            </label>
+            <select
+              value={formData.projectId}
+              onChange={(e) => handleProjectSelect(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:border-[#1154FF] outline-none text-slate-900 dark:text-slate-100 font-semibold"
+            >
+              <option value="">(Ninguno - Propiedad Independiente)</option>
+              {projects.map((proj) => (
+                <option key={proj.id} value={proj.id}>
+                  {proj.name} ({proj.developer || 'Desarrollo'})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Línea de Negocio / Cartera
+            </label>
+            <select
+              value={formData.portfolioType}
+              onChange={(e) => setFormData({ ...formData, portfolioType: e.target.value as any })}
+              className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:border-[#1154FF] outline-none text-slate-900 dark:text-slate-100 font-semibold"
+            >
+              <option value="propio">Propio (Inmobiliaria)</option>
+              <option value="corretaje">Corretaje Independiente (3% - 5%)</option>
+              <option value="desarrollador">Desarrollador Tercero</option>
+            </select>
+          </div>
         </div>
 
         {/* Código y Nombre/Identificador */}
@@ -491,17 +529,130 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
             <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
               Comisión de Venta (%)
             </label>
-            <input
-              type="number"
-              step="0.1"
-              min={0}
-              max={100}
-              value={formData.commissionPct}
-              onChange={(e) => setFormData({ ...formData, commissionPct: parseFloat(e.target.value) || 0 })}
-              className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:border-[#1154FF] outline-none text-slate-900 dark:text-slate-100"
-            />
+            <div className="flex items-center gap-1.5">
+              <input
+                type="number"
+                step="0.1"
+                min={0}
+                max={100}
+                value={formData.commissionPct}
+                onChange={(e) => setFormData({ ...formData, commissionPct: parseFloat(e.target.value) || 0 })}
+                className="w-20 px-2.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:border-[#1154FF] outline-none text-slate-900 dark:text-slate-100 font-bold"
+              />
+              {[3, 3.5, 4, 5].map((pct) => (
+                <button
+                  key={pct}
+                  type="button"
+                  onClick={() => setFormData({ ...formData, commissionPct: pct })}
+                  className={`px-2 py-1.5 rounded-lg text-[10.5px] font-semibold border transition-colors cursor-pointer ${
+                    Number(formData.commissionPct) === pct
+                      ? 'bg-[#004aad] text-white border-[#004aad]'
+                      : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {pct}%
+                </button>
+              ))}
+            </div>
           </div>
         </div>
+
+        {/* Ficha de Propietario y Exclusividad (Corretaje) */}
+        {formData.portfolioType === 'corretaje' && (
+          <div className="p-3 rounded-xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-800/50 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-amber-800 dark:text-amber-300 uppercase tracking-wider">
+                Ficha de Corretaje — Propietario y Exclusividad
+              </span>
+              <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400">
+                Comisión: {formData.commissionPct}%
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label className="block text-[10.5px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Vincular Contacto (Opcional)
+                </label>
+                <select
+                  value={formData.ownerContactId}
+                  onChange={(e) => {
+                    const cId = e.target.value;
+                    const found = (contacts || []).find((c) => c.id === cId);
+                    setFormData((prev) => ({
+                      ...prev,
+                      ownerContactId: cId,
+                      ownerName: found ? found.name : prev.ownerName,
+                      ownerPhone: found ? (found.phone || prev.ownerPhone) : prev.ownerPhone,
+                    }));
+                  }}
+                  className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none"
+                >
+                  <option value="">-- Seleccionar contacto --</option>
+                  {(contacts || []).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} {c.phone ? `(${c.phone})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[10.5px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Nombre del Propietario
+                </label>
+                <input
+                  type="text"
+                  value={formData.ownerName}
+                  onChange={(e) => setFormData({ ...formData, ownerName: e.target.value })}
+                  placeholder="Ej. Sr. Juan Pérez"
+                  className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10.5px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Teléfono del Propietario
+                </label>
+                <input
+                  type="text"
+                  value={formData.ownerPhone}
+                  onChange={(e) => setFormData({ ...formData, ownerPhone: e.target.value })}
+                  placeholder="+51 999 888 777"
+                  className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[10.5px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Tipo de Contrato de Corretaje
+                </label>
+                <select
+                  value={formData.exclusivityType}
+                  onChange={(e) => setFormData({ ...formData, exclusivityType: e.target.value as any })}
+                  className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-semibold outline-none"
+                >
+                  <option value="exclusivo">Exclusivo</option>
+                  <option value="no_exclusivo">No Exclusivo</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[10.5px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Vigencia del Contrato Hasta
+                </label>
+                <input
+                  type="date"
+                  value={formData.exclusivityUntil}
+                  onChange={(e) => setFormData({ ...formData, exclusivityUntil: e.target.value })}
+                  className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-900 border border-amber-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none"
+                />
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Notas Internas */}
         <div>

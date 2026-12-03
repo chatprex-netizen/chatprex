@@ -7,7 +7,8 @@ import {
   Share2,
   Globe,
   Settings,
-  BrainCircuit
+  BrainCircuit,
+  ShieldCheck
 } from 'lucide-react';
 import { AdminCompanySettings } from '../components/admin/AdminCompanySettings';
 import { AdminUsers } from '../components/admin/AdminUsers';
@@ -18,8 +19,9 @@ import { useCRM } from '../context/CRMContext';
 import { saveAIConfigToServer } from '../lib/aiService';
 import { AdminBranding } from '../components/admin/AdminBranding';
 import { AdminPortalWeb } from '../components/admin/AdminPortalWeb';
+import { AdminAuditLogs } from '../components/admin/AdminAuditLogs';
 
-type AdminTab = 'branding' | 'users' | 'projects' | 'pipeline' | 'channels' | 'ai-models' | 'web';
+type AdminTab = 'branding' | 'users' | 'projects' | 'pipeline' | 'channels' | 'ai-models' | 'web' | 'audit';
 
 export const AdministrationPage: React.FC = () => {
   const { aiConfig, updateAIConfig, addNotification } = useCRM();
@@ -121,6 +123,18 @@ export const AdministrationPage: React.FC = () => {
             <Globe className="w-3.5 h-3.5" />
             Portal Web
           </button>
+
+          <button
+            onClick={() => setActiveTab('audit')}
+            className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-colors shrink-0 ${
+              activeTab === 'audit'
+                ? 'bg-slate-900 dark:bg-[#004aad] text-white shadow-md'
+                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            Auditoría
+          </button>
         </nav>
       </div>
 
@@ -131,6 +145,7 @@ export const AdministrationPage: React.FC = () => {
         {activeTab === 'projects' && <AdminProjects />}
         {activeTab === 'pipeline' && <AdminPipelineStages />}
         {activeTab === 'channels' && <AdminLeadChannels />}
+        {activeTab === 'audit' && <AdminAuditLogs />}
         {activeTab === 'ai-models' && (
           <div className="space-y-5 animate-fade-in">
             <div>

@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
-  X, MapPin, MessageCircle, ChevronLeft, ChevronRight, Building2, Trees, ShieldCheck
+  X, MapPin, MessageCircle, ChevronLeft, ChevronRight, ShieldCheck, Layers, Search, Loader2
 } from 'lucide-react';
+import { fetchPublicApi } from '../../lib/api-client';
+import { Property } from '../../types';
 
 interface PropertyDetailModalProps {
   isOpen: boolean;
@@ -15,10 +17,75 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
   isOpen,
   onClose,
   property,
-  currency,
   onWhatsAppClick,
 }) => {
   const [activeImageIdx, setActiveImageIdx] = useState(0);
+  const [projectUnits, setProjectUnits] = useState<Property[]>([]);
+  const [loadingUnits, setLoadingUnits] = useState(false);
+  const [unitSearch, setUnitSearch] = useState('');
+  const [onlyAvailable, setOnlyAvailable] = useState(true);
+
+  const pTypeEarly = (property?.type || '').toLowerCase();
+  const isProjectEarly = Boolean(
+    property && property.isProject !== false && (property.isProject === true || pTypeEarly === 'proyecto_preventa')
+  );
+
+  useEffect(() => {
+    setActiveImageIdx(0);
+    setUnitSearch('');
+    setOnlyAvailable(true);
+    setProjectUnits([]);
+
+    if (!isOpen || !property?.id || !isProjectEarly) return;
+
+    let cancelled = false;
+    setLoadingUnits(true);
+    fetchPublicApi<{ data: Property[]; total: number }>(`/projects/${encodeURIComponent(property.id)}/units`)
+      .then((res) => {
+        if (!cancelled && Array.isArray(res?.data)) {
+          setProjectUnits(res.data);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setProjectUnits([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingUnits(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, property?.id, isProjectEarly]);
+
+  const unitStats = useMemo(() => {
+    let available = 0;
+    let reserved = 0;
+    let sold = 0;
+    projectUnits.forEach((u) => {
+      const s = (u.status || 'disponible').toLowerCase();
+      if (s === 'disponible') available++;
+      else if (s === 'vendida') sold++;
+      else reserved++;
+    });
+    return { total: projectUnits.length, available, reserved, sold };
+  }, [projectUnits]);
+
+  const filteredUnits = useMemo(() => {
+    return projectUnits.filter((u) => {
+      const s = (u.status || 'disponible').toLowerCase();
+      if (onlyAvailable && s !== 'disponible') return false;
+      if (unitSearch.trim()) {
+        const q = unitSearch.toLowerCase().trim();
+        const match =
+          (u.title || '').toLowerCase().includes(q) ||
+          (u.code || '').toLowerCase().includes(q) ||
+          (u.unitFeature || '').toLowerCase().includes(q);
+        if (!match) return false;
+      }
+      return true;
+    });
+  }, [projectUnits, onlyAvailable, unitSearch]);
 
   if (!isOpen || !property) return null;
 
@@ -211,6 +278,204 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {/* Plano Interactivo de Lotes (si el proyecto tiene plano cargado) */}
+          {isProject && property.masterplanUrl && (
+            <div className="space-y-2 pt-1">
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold text-xs text-slate-900 dark:text-white">
+                  Plano Interactivo de Disponibilidad
+                </h3>
+                <div className="flex items-center gap-2 text-[9.5px] font-semibold text-slate-500">
+                  <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500" /> Disp.</span>
+                  <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-500" /> Sep.</span>
+                  <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-500" /> Vend.</span>
+                </div>
+              </div>
+              <div className="relative w-full rounded-xl overflow-hidden border border-[#E5E7EB] dark:border-white/[0.08] bg-slate-900">
+                <img src={property.masterplanUrl} alt={`Plano ${title}`} className="w-full h-auto block max-h-64 object-contain mx-auto" />
+                {projectUnits
+                  .filter((u) => u.mapX !== null && u.mapX !== undefined && u.mapY !== null && u.mapY !== undefined)
+                  .map((u) => {
+                    const s = (u.status || 'disponible').toLowerCase();
+                    const bg = s === 'vendida' ? 'bg-rose-500' : s === 'disponible' ? 'bg-emerald-500 hover:scale-125' : 'bg-amber-500';
+                    const uCurr = (u.currency || '').toUpperCase() === 'USD' ? 'USD' : 'S/';
+                    const uPrice = `${uCurr} ${(Number(u.price) || 0).toLocaleString('en-US')}`;
+                    return (
+                      <button
+                        key={u.id}
+                        type="button"
+                        disabled={s !== 'disponible'}
+                        onClick={() =>
+                          onWhatsAppClick(
+                            property,
+                            `¡Hola CasaYa! Vi en el plano interactivo la unidad "${u.title || u.code}" (${u.areaTotal || '-'} m², ${uPrice}) del proyecto "${title}". ¿Está disponible para separar?`
+                          )
+                        }
+                        style={{ left: `${u.mapX}%`, top: `${u.mapY}%` }}
+                        title={`${u.title} · ${u.areaTotal || '-'} m² · ${uPrice} (${s})`}
+                        className={`absolute -translate-x-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded-full border border-white text-white text-[8.5px] font-bold shadow transition-transform ${bg} ${
+                          s === 'disponible' ? 'cursor-pointer' : 'cursor-default opacity-80'
+                        }`}
+                      >
+                        {u.code || u.title.slice(0, 5)}
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
+
+          {/* Tabla Resumen de Lotes / Unidades Disponibles (Solo Proyectos) */}
+          {isProject && (loadingUnits || projectUnits.length > 0) && (
+            <div className="space-y-2 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-bold text-xs text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <Layers className="w-3.5 h-3.5 text-[#1154FF] dark:text-[#38BDF8]" />
+                  <span>Lotes / Unidades del Proyecto</span>
+                </h3>
+                {!loadingUnits && unitStats.total > 0 && (
+                  <div className="flex items-center gap-1.5 text-[10px] font-semibold">
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300">
+                      {unitStats.available} disponibles
+                    </span>
+                    {unitStats.reserved > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300">
+                        {unitStats.reserved} sep.
+                      </span>
+                    )}
+                    {unitStats.sold > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-white/[0.06] text-slate-500 dark:text-slate-400">
+                        {unitStats.sold} vend.
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {loadingUnits ? (
+                <div className="flex items-center justify-center gap-2 py-4 rounded-xl bg-[#F7F8FA] dark:bg-white/[0.03] text-[11px] text-slate-500">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1154FF]" />
+                  <span>Cargando unidades disponibles...</span>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-[#E5E7EB] dark:border-white/[0.08] overflow-hidden bg-white dark:bg-[#10131C]">
+                  {/* Barra compacta de filtro si hay varias unidades */}
+                  {(projectUnits.length > 5 || unitStats.total !== unitStats.available) && (
+                    <div className="flex items-center justify-between gap-2 px-2.5 py-2 bg-[#F7F8FA] dark:bg-white/[0.03] border-b border-[#E5E7EB] dark:border-white/[0.06]">
+                      <div className="relative flex-1 max-w-[200px]">
+                        <Search className="w-3 h-3 absolute left-2 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="text"
+                          value={unitSearch}
+                          onChange={(e) => setUnitSearch(e.target.value)}
+                          placeholder="Buscar lote o tipología..."
+                          className="w-full pl-6 pr-2 py-1 text-[10.5px] rounded-lg bg-white dark:bg-[#151821] border border-slate-200 dark:border-white/[0.08] text-slate-800 dark:text-slate-200 outline-none focus:border-[#1154FF]"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setOnlyAvailable((v) => !v)}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-semibold transition-colors cursor-pointer ${
+                          onlyAvailable
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-slate-200/70 dark:bg-white/[0.08] text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {onlyAvailable ? 'Solo disponibles' : 'Ver todas'}
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="max-h-52 overflow-y-auto">
+                    <table className="w-full text-left text-[11px]">
+                      <thead className="sticky top-0 bg-slate-50 dark:bg-[#161A26] text-[10px] text-slate-500 dark:text-slate-400 font-semibold border-b border-[#E5E7EB] dark:border-white/[0.06]">
+                        <tr>
+                          <th className="py-1.5 px-2.5">Unidad / Lote</th>
+                          <th className="py-1.5 px-2">Área</th>
+                          <th className="py-1.5 px-2">Precio</th>
+                          <th className="py-1.5 px-2">Estado</th>
+                          <th className="py-1.5 px-2 text-right">Cotizar</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+                        {filteredUnits.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="py-4 text-center text-[11px] text-slate-400">
+                              No hay unidades que coincidan con el filtro.
+                            </td>
+                          </tr>
+                        ) : (
+                          filteredUnits.map((u) => {
+                            const uCurr = (u.currency || '').toUpperCase() === 'USD' ? 'USD' : 'S/';
+                            const uPrice = `${uCurr} ${(Number(u.price) || 0).toLocaleString('en-US')}`;
+                            const uStatus = (u.status || 'disponible').toLowerCase();
+                            const badgeCls =
+                              uStatus === 'disponible'
+                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                                : uStatus === 'vendida'
+                                ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-300'
+                                : 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300';
+                            const statusLabel =
+                              uStatus === 'disponible'
+                                ? 'Disponible'
+                                : uStatus === 'vendida'
+                                ? 'Vendido'
+                                : 'Separado';
+
+                            return (
+                              <tr key={u.id} className="hover:bg-blue-50/40 dark:hover:bg-white/[0.03]">
+                                <td className="py-1.5 px-2.5">
+                                  <div className="font-semibold text-slate-800 dark:text-slate-100 leading-tight">
+                                    {u.title || u.code}
+                                  </div>
+                                  {u.unitFeature && (
+                                    <div className="text-[9.5px] text-slate-400 truncate max-w-[140px]">
+                                      {u.unitFeature}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="py-1.5 px-2 whitespace-nowrap text-slate-600 dark:text-slate-300 tabular-nums">
+                                  {u.areaTotal ? `${Number(u.areaTotal).toLocaleString('en-US')} m²` : '-'}
+                                </td>
+                                <td className="py-1.5 px-2 whitespace-nowrap font-bold text-[#1154FF] dark:text-[#38BDF8] tabular-nums">
+                                  {uPrice}
+                                </td>
+                                <td className="py-1.5 px-2 whitespace-nowrap">
+                                  <span className={`px-1.5 py-0.5 rounded text-[9.5px] font-semibold ${badgeCls}`}>
+                                    {statusLabel}
+                                  </span>
+                                </td>
+                                <td className="py-1.5 px-2 text-right whitespace-nowrap">
+                                  {uStatus === 'disponible' ? (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onWhatsAppClick(
+                                          property,
+                                          `¡Hola CasaYa! Me interesa la unidad "${u.title || u.code}" (${u.areaTotal || '-'} m², ${uPrice}) del proyecto "${title}". ¿Me brindan disponibilidad y opciones de financiamiento?`
+                                        )
+                                      }
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-[10px] font-semibold transition-colors cursor-pointer"
+                                    >
+                                      <MessageCircle className="w-3 h-3" />
+                                      <span>Info</span>
+                                    </button>
+                                  ) : (
+                                    <span className="text-[10px] text-slate-400">—</span>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

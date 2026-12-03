@@ -31,13 +31,25 @@ export const PublicCatalogPage: React.FC = () => {
     setCurrency(prev => prev === 'S/' ? 'USD' : 'S/');
   };
 
-  // Sourcing directo desde projects (con fallback a properties si no hay proyectos creados)
+  // Catálogo unificado: Proyectos públicos (solo ficha/fotos del proyecto)
+  // + Propiedades independientes públicas (sin proyecto matriz)
   const propertyList = useMemo(() => {
-    if (Array.isArray(projects) && projects.length > 0) {
-      return projects.filter(p => p && p.isPublic !== false);
-    }
-    const list = Array.isArray(properties) ? properties : [];
-    return list.filter(p => p && p.isPublic !== false);
+    const publicProjects = (Array.isArray(projects) ? projects : [])
+      .filter(p => p && p.isPublic !== false)
+      .map(p => ({ ...p, isProject: true }));
+
+    const publicIndependentProps = (Array.isArray(properties) ? properties : [])
+      .filter(p => {
+        if (!p || p.isPublic === false) return false;
+        const hasProject = Boolean(p.projectId && String(p.projectId).trim()) ||
+                           Boolean(p.projectName && String(p.projectName).trim());
+        const status = (p.status || 'disponible').toLowerCase();
+        const isHiddenStatus = ['vendida', 'vendido', 'inactivo', 'archivado'].includes(status);
+        return !hasProject && !isHiddenStatus;
+      })
+      .map(p => ({ ...p, isProject: false }));
+
+    return [...publicProjects, ...publicIndependentProps];
   }, [projects, properties]);
 
   // Lista de zonas disponibles
@@ -66,13 +78,17 @@ export const PublicCatalogPage: React.FC = () => {
         if (!inTitle && !inDesc && !inDev && !inZone && !inCity) return false;
       }
 
-      // 2. Tipo de Inmueble
+      // 2. Tipo de Inmueble / Concepto
       if (selectedType !== 'all') {
         const pType = (p.type || '').toLowerCase();
+        const pCat = (p.category || '').toLowerCase();
         const isProject = p.isProject !== false && (p.isProject === true || pType === 'proyecto_preventa');
         
         if (selectedType === 'proyectos' && !isProject) return false;
         if (selectedType === 'independientes' && isProject) return false;
+        if (selectedType === 'casa_playa' && pCat !== 'casa_playa') return false;
+        if (selectedType === 'casa_campo' && pCat !== 'casa_campo') return false;
+        if (selectedType === 'primera_vivienda' && pCat !== 'primera_vivienda') return false;
         if (selectedType === 'terreno' && !pType.includes('terreno') && !pType.includes('lote')) return false;
         if (selectedType === 'casa' && !pType.includes('casa')) return false;
         if (selectedType === 'departamento' && !pType.includes('departamento')) return false;
@@ -206,62 +222,31 @@ export const PublicCatalogPage: React.FC = () => {
               />
             </div>
 
-            {/* Categorías Rápidas */}
+            {/* Categorías y Conceptos Rápidos */}
             <div className="flex items-center gap-1.5 overflow-x-auto w-full md:w-auto pb-1 md:pb-0 scrollbar-none">
-              <button
-                onClick={() => setSelectedType('all')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  selectedType === 'all'
-                    ? 'bg-[#1154FF] text-white shadow-xs'
-                    : 'bg-[#F7F8FA] dark:bg-[#1E2333] text-slate-600 dark:text-slate-300 hover:bg-slate-200/60'
-                }`}
-              >
-                Todos
-              </button>
-
-              <button
-                onClick={() => setSelectedType('proyectos')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  selectedType === 'proyectos'
-                    ? 'bg-[#1154FF] text-white shadow-xs'
-                    : 'bg-[#F7F8FA] dark:bg-[#1E2333] text-slate-600 dark:text-slate-300 hover:bg-slate-200/60'
-                }`}
-              >
-                Proyectos / Preventa
-              </button>
-
-              <button
-                onClick={() => setSelectedType('terreno')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  selectedType === 'terreno'
-                    ? 'bg-[#1154FF] text-white shadow-xs'
-                    : 'bg-[#F7F8FA] dark:bg-[#1E2333] text-slate-600 dark:text-slate-300 hover:bg-slate-200/60'
-                }`}
-              >
-                Lotes de Campo
-              </button>
-
-              <button
-                onClick={() => setSelectedType('casa')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  selectedType === 'casa'
-                    ? 'bg-[#1154FF] text-white shadow-xs'
-                    : 'bg-[#F7F8FA] dark:bg-[#1E2333] text-slate-600 dark:text-slate-300 hover:bg-slate-200/60'
-                }`}
-              >
-                Casas
-              </button>
-
-              <button
-                onClick={() => setSelectedType('departamento')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  selectedType === 'departamento'
-                    ? 'bg-[#1154FF] text-white shadow-xs'
-                    : 'bg-[#F7F8FA] dark:bg-[#1E2333] text-slate-600 dark:text-slate-300 hover:bg-slate-200/60'
-                }`}
-              >
-                Departamentos
-              </button>
+              {[
+                { id: 'all', label: 'Todos' },
+                { id: 'proyectos', label: 'Proyectos' },
+                { id: 'independientes', label: 'Independientes' },
+                { id: 'casa_playa', label: 'Casa de Playa' },
+                { id: 'casa_campo', label: 'Casa de Campo' },
+                { id: 'primera_vivienda', label: 'Primera Vivienda' },
+                { id: 'terreno', label: 'Terrenos' },
+                { id: 'casa', label: 'Casas' },
+                { id: 'departamento', label: 'Departamentos' },
+              ].map((cat) => (
+                <button
+                  key={cat.id}
+                  onClick={() => setSelectedType(cat.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                    selectedType === cat.id
+                      ? 'bg-[#1154FF] text-white shadow-xs'
+                      : 'bg-[#F7F8FA] dark:bg-[#1E2333] text-slate-600 dark:text-slate-300 hover:bg-slate-200/60'
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
             </div>
 
             {/* Ordenamiento */}

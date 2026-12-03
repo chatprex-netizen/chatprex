@@ -104,6 +104,11 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
           </span>
 
           <div className="flex items-center gap-1">
+            {property.category && (
+              <span className="px-1.5 py-0.5 rounded text-[9.5px] font-semibold bg-slate-900/75 text-white backdrop-blur-sm capitalize">
+                {String(property.category).replace(/_/g, ' ')}
+              </span>
+            )}
             {isProject && soldPct !== undefined && soldPct > 0 && (
               <span className="px-1.5 py-0.5 rounded text-[9.5px] font-semibold bg-amber-500/95 text-white backdrop-blur-sm tabular-nums">
                 {Math.round(soldPct)}% vendido

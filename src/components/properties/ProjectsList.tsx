@@ -1,13 +1,23 @@
 import React, { useState, useEffect } from 'react';
 import { useCRM } from '../../context/CRMContext';
 import { Project } from '../../types';
-import { FolderTree, Building2, MapPin, Mail, Phone, Edit, Trash2 } from 'lucide-react';
+import { FolderTree, Building2, MapPin, Mail, Phone, Edit, Trash2, Upload, Layers, Map as MapIcon } from 'lucide-react';
 import { ProjectModal } from './ProjectModal';
+import { MasterplanModal } from './MasterplanModal';
 
-export const ProjectsList: React.FC = () => {
+interface ProjectsListProps {
+  onBulkImportProject?: (projectId: string) => void;
+  onViewProjectUnits?: (projectId: string) => void;
+}
+
+export const ProjectsList: React.FC<ProjectsListProps> = ({
+  onBulkImportProject,
+  onViewProjectUnits,
+}) => {
   const { projects, deleteProject, addNotification, searchQuery } = useCRM();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [projectToEdit, setProjectToEdit] = useState<Project | null>(null);
+  const [masterplanProject, setMasterplanProject] = useState<Project | null>(null);
 
   useEffect(() => {
     const handleOpenModal = () => {
@@ -62,6 +72,25 @@ export const ProjectsList: React.FC = () => {
                     <Building2 className="w-3 h-3" />
                     <span>{project.developer}</span>
                   </div>
+                  <div className="flex flex-wrap items-center gap-1 mt-1">
+                    <span className={`px-1.5 py-0.5 rounded text-[9.5px] font-semibold ${
+                      project.portfolioType === 'desarrollador'
+                        ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                        : 'bg-blue-50 text-[#004aad] dark:bg-blue-950/60 dark:text-[#38BDF8]'
+                    }`}>
+                      {project.portfolioType === 'desarrollador' ? 'Desarrollador' : 'Propio'}
+                    </span>
+                    {project.category && (
+                      <span className="px-1.5 py-0.5 rounded text-[9.5px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 capitalize">
+                        {project.category.replace(/_/g, ' ')}
+                      </span>
+                    )}
+                    {Number(project.commissionPct) > 0 && (
+                      <span className="px-1.5 py-0.5 rounded text-[9.5px] font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300">
+                        {project.commissionPct}% com.
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
               <div className="flex items-center gap-1">
@@ -98,6 +127,48 @@ export const ProjectsList: React.FC = () => {
                   <span className="truncate">{project.contactEmail}</span>
                 </div>
               )}
+
+              {/* Resumen de unidades relacionadas + acciones rápidas */}
+              <div className="pt-2.5 mt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10.5px] font-semibold">
+                  <Layers className="w-3 h-3 text-[#004aad] dark:text-[#38BDF8]" />
+                  <span>
+                    {project.unitsAvailable ?? 0} disp. / {project.unitsTotal ?? 0} unid.
+                  </span>
+                </span>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setMasterplanProject(project)}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[10.5px] font-semibold transition-colors cursor-pointer"
+                    title="Abrir Plano / Lotizador Interactivo"
+                  >
+                    <MapIcon className="w-3 h-3" />
+                    <span>Plano</span>
+                  </button>
+                  {onViewProjectUnits && (
+                    <button
+                      type="button"
+                      onClick={() => onViewProjectUnits(project.id)}
+                      className="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/50 text-[#004aad] dark:text-[#38BDF8] text-[10.5px] font-semibold transition-colors cursor-pointer"
+                    >
+                      Ver unidades
+                    </button>
+                  )}
+                  {onBulkImportProject && (
+                    <button
+                      type="button"
+                      onClick={() => onBulkImportProject(project.id)}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-[10.5px] font-semibold transition-colors cursor-pointer"
+                      title="Cargar lotes/unidades masivamente para este proyecto"
+                    >
+                      <Upload className="w-3 h-3" />
+                      <span>Cargar lotes</span>
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         ))}
@@ -115,6 +186,12 @@ export const ProjectsList: React.FC = () => {
         isOpen={isModalOpen} 
         onClose={() => setIsModalOpen(false)} 
         projectToEdit={projectToEdit} 
+      />
+
+      <MasterplanModal
+        isOpen={Boolean(masterplanProject)}
+        onClose={() => setMasterplanProject(null)}
+        project={masterplanProject}
       />
     </>
   );

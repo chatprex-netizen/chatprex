@@ -103,19 +103,46 @@ export async function processInboundWithAIBot({ conversation, contact, inboundTe
       }
     } catch {}
 
+    // 4b. Inyectar Proyectos Activos + Unidades Disponibles reales desde PostgreSQL
+    try {
+      const { rows: projRows } = await query(
+        `SELECT pr.name, pr.category, pr.portfolio_type, pr.zone, pr.city, pr.currency,
+                pr.price_min, pr.price_max, pr.area_min, pr.area_max,
+                COUNT(p.id) FILTER (WHERE p.status = 'disponible')::int AS available_units
+         FROM projects pr
+         LEFT JOIN properties p ON p.project_id = pr.id
+         WHERE pr.is_public IS NOT FALSE
+         GROUP BY pr.id
+         ORDER BY pr.featured DESC, pr.created_at DESC
+         LIMIT 8`
+      );
+      if (projRows.length > 0) {
+        ragContext +=
+          '\n[PROYECTOS ACTIVOS EN CARTERA]\n' +
+          projRows
+            .map(
+              (pr) =>
+                `- ${pr.name} (${pr.category ? pr.category.replace(/_/g, ' ') : 'Proyecto'}) | ${pr.zone || ''}, ${pr.city || 'Arequipa'} | Desde ${pr.currency || 'PEN'} ${pr.price_min || '-'} | Áreas ${pr.area_min || '-'}-${pr.area_max || '-'} m² | ${pr.available_units} unidades disponibles`
+            )
+            .join('\n');
+      }
+    } catch {}
+
     try {
       const { rows: propRows } = await query(
-        `SELECT title, type, operation, price, currency, zone, city, area_total
+        `SELECT title, type, operation, price, currency, zone, city, area_total, unit_feature
          FROM properties
-         WHERE status IS NULL OR status NOT IN ('vendido', 'vendida', 'inactivo')
+         WHERE (is_public IS NOT FALSE)
+           AND (project_id IS NULL OR TRIM(project_id) = '')
+           AND (status IS NULL OR status = 'disponible')
          ORDER BY featured DESC, created_at DESC
-         LIMIT 6`
+         LIMIT 8`
       );
       if (propRows.length > 0) {
         ragContext +=
-          '\n[PROPIEDADES DISPONIBLES]\n' +
+          '\n[PROPIEDADES INDEPENDIENTES DISPONIBLES]\n' +
           propRows
-            .map((p) => `- ${p.title} (${p.type}/${p.operation}) | ${p.currency || 'USD'} ${p.price} | ${p.area_total || '-'} m² | ${p.zone || ''}, ${p.city || ''}`)
+            .map((p) => `- ${p.title} (${p.type}/${p.operation}) | ${p.currency || 'PEN'} ${p.price} | ${p.area_total || '-'} m² | ${p.zone || ''}, ${p.city || 'Arequipa'}${p.unit_feature ? ` | ${p.unit_feature}` : ''}`)
             .join('\n');
       }
     } catch {}

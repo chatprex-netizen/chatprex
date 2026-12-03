@@ -2,6 +2,9 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useCRM } from '../context/CRMContext';
 import { Property } from '../types';
 import { PropertyModal } from '../components/properties/PropertyModal';
+import { BulkImportUnitsModal } from '../components/properties/BulkImportUnitsModal';
+import { ProformaModal } from '../components/properties/ProformaModal';
+import { ReservationModal } from '../components/properties/ReservationModal';
 import { 
   Plus, 
   Search, 
@@ -14,7 +17,10 @@ import {
   Edit2,
   SlidersHorizontal,
   RotateCcw,
-  MapPin
+  MapPin,
+  Upload,
+  FileText,
+  Lock
 } from 'lucide-react';
 import { Badge } from '../components/common/Badge';
 import { ProjectsList } from '../components/properties/ProjectsList';
@@ -40,6 +46,7 @@ export const PropertiesPage: React.FC<{ onOpenNewPropertyModal: () => void }> = 
   const [selectedType, setSelectedType] = useState<string>('all');
   const [selectedOperation, setSelectedOperation] = useState<string>('all');
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
+  const [selectedPortfolio, setSelectedPortfolio] = useState<string>('all');
   const [minPrice, setMinPrice] = useState<string>('');
   const [maxPrice, setMaxPrice] = useState<string>('');
   const [minArea, setMinArea] = useState<string>('');
@@ -50,6 +57,15 @@ export const PropertiesPage: React.FC<{ onOpenNewPropertyModal: () => void }> = 
 
   const [propertyToEdit, setPropertyToEdit] = useState<Property | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
+  const [bulkDefaultProjectId, setBulkDefaultProjectId] = useState<string>('independent');
+  const [proformaProperty, setProformaProperty] = useState<Property | null>(null);
+  const [reservationProperty, setReservationProperty] = useState<Property | null>(null);
+
+  const openBulkImport = (projectId = 'independent') => {
+    setBulkDefaultProjectId(projectId);
+    setIsBulkModalOpen(true);
+  };
 
   // Sincronización con el servidor cuando cambian los filtros principales
   useEffect(() => {
@@ -119,6 +135,12 @@ export const PropertiesPage: React.FC<{ onOpenNewPropertyModal: () => void }> = 
         }
       }
 
+      // 5b. Filtro por Línea de Negocio / Cartera
+      if (selectedPortfolio !== 'all') {
+        const inferred = prop.portfolioType || (prop.projectId ? 'desarrollador' : 'propio');
+        if (inferred !== selectedPortfolio) return false;
+      }
+
       // 6. Filtro por Rango de Precios
       const numPrice = Number(prop.price) || 0;
       if (minPrice && numPrice < Number(minPrice)) return false;
@@ -131,7 +153,7 @@ export const PropertiesPage: React.FC<{ onOpenNewPropertyModal: () => void }> = 
 
       return true;
     });
-  }, [properties, searchQuery, selectedProjectId, selectedType, selectedOperation, selectedStatus, minPrice, maxPrice, minArea, maxArea, projects]);
+  }, [properties, searchQuery, selectedProjectId, selectedType, selectedOperation, selectedStatus, selectedPortfolio, minPrice, maxPrice, minArea, maxArea, projects]);
 
   const totalPages = Math.ceil((filteredProperties.length || propertiesTotal || 1) / limit);
 
@@ -141,6 +163,7 @@ export const PropertiesPage: React.FC<{ onOpenNewPropertyModal: () => void }> = 
     selectedType !== 'all',
     selectedOperation !== 'all',
     selectedStatus !== 'all',
+    selectedPortfolio !== 'all',
     searchQuery.trim() !== '',
     minPrice !== '',
     maxPrice !== '',
@@ -154,6 +177,7 @@ export const PropertiesPage: React.FC<{ onOpenNewPropertyModal: () => void }> = 
     setSelectedType('all');
     setSelectedOperation('all');
     setSelectedStatus('all');
+    setSelectedPortfolio('all');
     setMinPrice('');
     setMaxPrice('');
     setMinArea('');
@@ -232,6 +256,16 @@ export const PropertiesPage: React.FC<{ onOpenNewPropertyModal: () => void }> = 
                   {activeFiltersCount}
                 </span>
               )}
+            </button>
+
+            {/* Botón Carga Masiva */}
+            <button
+              onClick={() => openBulkImport(selectedProjectId !== 'all' ? selectedProjectId : 'independent')}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 text-xs font-semibold transition-all shrink-0 cursor-pointer"
+              title="Importar unidades masivamente desde plantilla CSV/Excel"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>Carga Masiva</span>
             </button>
 
             {/* Botón Nuevo */}
@@ -338,9 +372,21 @@ export const PropertiesPage: React.FC<{ onOpenNewPropertyModal: () => void }> = 
               </div>
             </div>
 
-            {/* Fila 2: Rangos de Precio y Área + Botón Limpiar */}
+            {/* Fila 2: Línea de Negocio + Rangos de Precio y Área + Botón Limpiar */}
             <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
               <div className="flex flex-wrap items-center gap-2">
+                {/* Filtro por Línea de Negocio */}
+                <select
+                  value={selectedPortfolio}
+                  onChange={(e) => setSelectedPortfolio(e.target.value)}
+                  className="px-2.5 py-1.5 text-xs rounded-xl bg-[#F7F8FA] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none text-slate-700 dark:text-slate-300 font-semibold focus:border-[#004aad] cursor-pointer"
+                >
+                  <option value="all">Cartera: Todas</option>
+                  <option value="propio">Propio</option>
+                  <option value="corretaje">Corretaje (3%-5%)</option>
+                  <option value="desarrollador">Desarrollador Tercero</option>
+                </select>
+
                 {/* Rango de Precios */}
                 <div className="flex items-center gap-1.5 bg-[#F7F8FA] dark:bg-slate-800 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700">
                   <span className="text-[10.5px] font-semibold text-slate-500">Precio:</span>
@@ -399,7 +445,14 @@ export const PropertiesPage: React.FC<{ onOpenNewPropertyModal: () => void }> = 
 
       {/* Contenido: Proyectos o Tabla de Unidades */}
       {activeTab === 'projects' ? (
-        <ProjectsList />
+        <ProjectsList
+          onBulkImportProject={(projId) => openBulkImport(projId)}
+          onViewProjectUnits={(projId) => {
+            setSelectedProjectId(projId);
+            setActiveTab('properties');
+            setPage(1);
+          }}
+        />
       ) : filteredProperties.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-card p-12 text-center space-y-3">
           <Building2 className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto" />
@@ -533,7 +586,27 @@ export const PropertiesPage: React.FC<{ onOpenNewPropertyModal: () => void }> = 
 
                       {/* 7. Acciones */}
                       <td className="py-3 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center justify-end gap-1.5">
+                        <div className="flex items-center justify-end gap-1">
+                          {(prop.status === 'disponible' || prop.status === 'en_negociacion' || prop.status === 'reservada') && (
+                            <button
+                              onClick={() => setReservationProperty(prop)}
+                              className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                                prop.status === 'reservada'
+                                  ? 'text-amber-500 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100'
+                                  : 'text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40'
+                              }`}
+                              title={prop.status === 'reservada' ? 'Ver / Gestionar Reserva Activa' : 'Separar / Bloquear Unidad'}
+                            >
+                              <Lock className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          <button
+                            onClick={() => setProformaProperty(prop)}
+                            className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-lg transition-colors cursor-pointer"
+                            title="Generar Proforma PDF / Cotización WhatsApp"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                          </button>
                           <button
                             onClick={() => handleEdit(prop)}
                             className="p-1.5 text-slate-400 hover:text-[#004aad] hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
@@ -592,6 +665,30 @@ export const PropertiesPage: React.FC<{ onOpenNewPropertyModal: () => void }> = 
           setPropertyToEdit(null);
         }}
         propertyToEdit={propertyToEdit}
+      />
+
+      {/* Modal de Carga Masiva con Plantilla Fija */}
+      <BulkImportUnitsModal
+        isOpen={isBulkModalOpen}
+        onClose={() => setIsBulkModalOpen(false)}
+        defaultProjectId={bulkDefaultProjectId}
+        onSuccess={() => {
+          setPage(1);
+        }}
+      />
+
+      {/* Modal de Proforma PDF / Cotización WhatsApp */}
+      <ProformaModal
+        isOpen={Boolean(proformaProperty)}
+        onClose={() => setProformaProperty(null)}
+        property={proformaProperty}
+      />
+
+      {/* Modal de Reserva / Separación con Bloqueo Temporal */}
+      <ReservationModal
+        isOpen={Boolean(reservationProperty)}
+        onClose={() => setReservationProperty(null)}
+        property={reservationProperty}
       />
     </div>
   );

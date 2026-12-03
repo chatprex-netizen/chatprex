@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { query } from './db.js';
+import { query, pool } from './db.js';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { validateData, loginSchema, agentSchema, propertySchema, projectSchema, contactSchema, dealSchema, taskSchema, appointmentSchema } from './validators.js';
@@ -34,6 +34,83 @@ const rowToCamel = (row) => {
 
 /** Convierte un array de filas */
 const rowsToCamel = (rows) => rows.map(rowToCamel);
+
+/** Determina si el usuario autenticado tiene rol gerencial (ve todo el CRM) */
+const isManager = (user) => {
+  if (!user || !user.role) return false;
+  return MANAGER_ROLES.includes(String(user.role).toLowerCase());
+};
+
+/** Registra un evento inmutable en el Audit Log */
+export async function logAudit(reqOrActor, { action, entityType, entityId = null, summary, metadata = {} }) {
+  try {
+    const actor = reqOrActor?.user || reqOrActor || {};
+    const id = `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    await query(
+      `INSERT INTO audit_logs (id, actor_id, actor_name, actor_role, action, entity_type, entity_id, summary, metadata)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)`,
+      [
+        id,
+        actor.id || 'system',
+        actor.name || 'Sistema',
+        actor.role || 'system',
+        action,
+        entityType,
+        entityId,
+        summary,
+        JSON.stringify(metadata || {}),
+      ]
+    );
+  } catch (err) {
+    console.warn('[AuditLog] No se pudo registrar auditoría:', err.message);
+  }
+}
+
+/** Libera automáticamente reservas activas vencidas y devuelve la unidad a disponible */
+export async function releaseExpiredReservations() {
+  try {
+    const { rows: expired } = await query(
+      `SELECT r.*, p.title AS property_title, p.code AS property_code
+       FROM reservations r
+       LEFT JOIN properties p ON p.id = r.property_id
+       WHERE r.status = 'activa' AND r.expires_at < NOW()`
+    );
+
+    for (const resv of expired) {
+      await query("UPDATE reservations SET status = 'vencida' WHERE id = $1", [resv.id]);
+      await query(
+        "UPDATE properties SET status = 'disponible' WHERE id = $1 AND status = 'reservada'",
+        [resv.property_id]
+      );
+      await query(
+        `INSERT INTO notifications (id, title, message, type, read, user_id)
+         VALUES ($1, $2, $3, 'warning', FALSE, $4)
+         ON CONFLICT (id) DO NOTHING`,
+        [
+          `notif-resv-exp-${resv.id}`,
+          'Reserva Vencida — Unidad Liberada',
+          `La separación de "${resv.property_title || resv.property_id}" (${resv.client_name || 'Cliente'}) venció y la unidad volvió a estado Disponible.`,
+          resv.agent_id || null,
+        ]
+      );
+      await logAudit(
+        { id: 'system', name: 'Sistema Automático', role: 'system' },
+        {
+          action: 'reservation.expired',
+          entityType: 'reservation',
+          entityId: resv.id,
+          summary: `Reserva vencida automáticamente para "${resv.property_title || resv.property_id}". Unidad liberada a disponible.`,
+          metadata: { propertyId: resv.property_id, clientName: resv.client_name },
+        }
+      );
+      broadcastEvent('reservation:expired', { reservationId: resv.id, propertyId: resv.property_id });
+    }
+    return expired.length;
+  } catch (err) {
+    console.warn('[Reservations] Error liberando reservas vencidas:', err.message);
+    return 0;
+  }
+}
 
 // ══════════════════════════════════════════════════
 // AUTH: LOGIN (Ruta Pública)
@@ -125,16 +202,78 @@ router.get('/api/crm/auth/me', async (req, res) => {
 router.get('/api/public/properties', async (req, res) => {
   try {
     const limit = Math.min(parseInt(req.query.limit) || 100, 200);
+    // Solo devolver propiedades INDEPENDIENTES públicas (las unidades de proyectos se muestran dentro de su proyecto)
     const { rows } = await query(
-      `SELECT id, code, title, description, type, operation, price, currency,
-              area_total, area_built, bedrooms, bathrooms, parking_spots,
-              address, zone, city, features, status, images, featured,
-              project_id, created_at
+      `SELECT id, code, title, description, type, operation, price, price_max, currency,
+              area_total, area_max, area_built, bedrooms, bathrooms, parking_spots,
+              address, zone, city, features, unit_feature, status, images, featured,
+              is_public, is_project, project_id, project_name, developer, portfolio_type,
+              commission_pct, created_at
        FROM properties
-       WHERE status IS NULL OR status NOT IN ('vendido', 'vendida', 'inactivo', 'archivado')
+       WHERE (is_public IS NOT FALSE)
+         AND (project_id IS NULL OR TRIM(project_id) = '')
+         AND (project_name IS NULL OR TRIM(project_name) = '')
+         AND (status IS NULL OR status NOT IN ('vendido', 'vendida', 'inactivo', 'archivado'))
        ORDER BY featured DESC, created_at DESC
        LIMIT $1`,
       [limit]
+    );
+    res.json({ data: rowsToCamel(rows), total: rows.length });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/api/public/projects', async (_req, res) => {
+  try {
+    const { rows } = await query(
+      `SELECT pr.*,
+              COALESCE(u.units_total, 0)::int AS units_total,
+              COALESCE(u.units_available, 0)::int AS units_available
+       FROM projects pr
+       LEFT JOIN (
+         SELECT project_id,
+                COUNT(*) AS units_total,
+                COUNT(*) FILTER (WHERE status IS NULL OR status IN ('disponible', 'en_negociacion')) AS units_available
+         FROM properties
+         WHERE project_id IS NOT NULL AND TRIM(project_id) <> ''
+         GROUP BY project_id
+       ) u ON u.project_id = pr.id
+       WHERE pr.is_public IS NOT FALSE
+       ORDER BY pr.featured DESC, pr.created_at DESC`
+    );
+    res.json(rowsToCamel(rows));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/api/public/projects/:id/units', async (req, res) => {
+  try {
+    const projectId = req.params.id;
+    const projRes = await query('SELECT id, name FROM projects WHERE id = $1 AND is_public IS NOT FALSE', [projectId]);
+    if (!projRes.rows[0]) {
+      return res.json({ data: [], total: 0 });
+    }
+    const projectName = projRes.rows[0].name || '';
+
+    const { rows } = await query(
+      `SELECT id, code, title, type, operation, price, currency,
+              area_total, area_built, bedrooms, bathrooms, parking_spots,
+              status, unit_feature, features, project_id, project_name,
+              map_x, map_y
+       FROM properties
+       WHERE (is_public IS NOT FALSE)
+         AND (project_id = $1 OR (project_id IS NULL AND LOWER(TRIM(project_name)) = LOWER(TRIM($2))))
+         AND (status IS NULL OR status NOT IN ('inactivo', 'archivado'))
+       ORDER BY
+         CASE WHEN status = 'disponible' THEN 0
+              WHEN status IN ('en_negociacion', 'reservada') THEN 1
+              ELSE 2 END,
+         price ASC,
+         title ASC
+       LIMIT 300`,
+      [projectId, projectName]
     );
     res.json({ data: rowsToCamel(rows), total: rows.length });
   } catch (err) {
@@ -265,8 +404,8 @@ router.post('/api/public/leads', async (req, res) => {
        ) VALUES (
          $1, $2, $3, $4, $5, 'Web', $6, $7,
          $8, $9, $10,
-         55, 'tibio', $11, $12,
-         'nuevo', 'al_dia', NOW()
+         55, 'interesado', $11, $12,
+         'nuevo_prospecto', 'sin_contacto', NULL
        )`,
       [
         contactId,
@@ -291,8 +430,8 @@ router.post('/api/public/leads', async (req, res) => {
 
     try {
       await query(
-        `INSERT INTO deals (id, title, contact_id, value, currency, stage, probability, agent_id, notes, created_at)
-         VALUES ($1, $2, $3, $4, $5, 'nuevo', 25, $6, $7, CURRENT_TIMESTAMP)`,
+        `INSERT INTO deals (id, title, lead_id, value, currency, stage, probability, agent_id, notes, created_at)
+         VALUES ($1, $2, $3, $4, $5, 'nuevo_prospecto', 25, $6, $7, CURRENT_TIMESTAMP)`,
         [
           dealId,
           dealTitle.slice(0, 160),
@@ -463,16 +602,30 @@ router.get('/api/crm/contacts', async (req, res) => {
     const limit = parseInt(req.query.limit) || 10;
     const offset = (page - 1) * limit;
     const search = req.query.search || '';
-    
-    let whereClause = '';
+
+    const conditions = [];
     const params = [];
-    if (search) {
-      whereClause = 'WHERE name ILIKE $1 OR email ILIKE $1 OR phone ILIKE $1';
-      params.push(`%${search}%`);
+    let idx = 1;
+
+    // RBAC: asesores solo ven sus propios contactos asignados (o sin asignar)
+    if (!isManager(req.user)) {
+      conditions.push(`(assigned_agent_id = $${idx} OR assigned_agent_id IS NULL)`);
+      params.push(req.user.id);
+      idx++;
     }
 
-    const { rows } = await query(`SELECT * FROM contacts ${whereClause} ORDER BY created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, [...params, limit, offset]);
-    
+    if (search) {
+      conditions.push(`(name ILIKE $${idx} OR email ILIKE $${idx} OR phone ILIKE $${idx})`);
+      params.push(`%${search}%`);
+      idx++;
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const { rows } = await query(
+      `SELECT * FROM contacts ${whereClause} ORDER BY created_at DESC LIMIT $${idx} OFFSET $${idx + 1}`,
+      [...params, limit, offset]
+    );
+
     const countRes = await query(`SELECT COUNT(*) FROM contacts ${whereClause}`, params);
     const total = parseInt(countRes.rows[0].count);
 
@@ -686,7 +839,8 @@ router.post('/api/crm/properties', validateData(propertySchema), async (req, res
   try {
     const { id: reqId, code, title, description, type, operation, price, priceMax, currency, areaTotal, areaMax, areaBuilt,
       bedrooms, bathrooms, parkingSpots, address, zone, city, features, status, images,
-      agentId, commissionPct, featured, isPublic, projectId, projectName, developer, soldPercentage, isProject, unitFeature } = req.body;
+      agentId, commissionPct, featured, isPublic, projectId, projectName, developer, soldPercentage, isProject, unitFeature,
+      portfolioType, ownerContactId, ownerName, ownerPhone, exclusivityType, exclusivityUntil, notes } = req.body;
 
     const id = reqId || `prop-${Date.now()}`;
     const propCode = code && code.trim() ? code.trim() : `PRP-${Date.now().toString().slice(-4)}`;
@@ -697,8 +851,9 @@ router.post('/api/crm/properties', validateData(propertySchema), async (req, res
     await query(`
       INSERT INTO properties (id, code, title, description, type, operation, price, price_max, currency,
         area_total, area_max, area_built, bedrooms, bathrooms, parking_spots, address, zone, city,
-        features, status, images, agent_id, commission_pct, featured, is_public, project_id, project_name, developer, sold_percentage, is_project, unit_feature)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31)
+        features, status, images, agent_id, commission_pct, featured, is_public, project_id, project_name, developer, sold_percentage, is_project, unit_feature,
+        portfolio_type, owner_contact_id, owner_name, owner_phone, exclusivity_type, exclusivity_until, notes)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38)
       ON CONFLICT (id) DO UPDATE SET
         title = EXCLUDED.title,
         price = EXCLUDED.price,
@@ -711,13 +866,22 @@ router.post('/api/crm/properties', validateData(propertySchema), async (req, res
         project_id = EXCLUDED.project_id,
         project_name = EXCLUDED.project_name,
         unit_feature = EXCLUDED.unit_feature,
+        portfolio_type = EXCLUDED.portfolio_type,
+        owner_contact_id = EXCLUDED.owner_contact_id,
+        owner_name = EXCLUDED.owner_name,
+        owner_phone = EXCLUDED.owner_phone,
+        exclusivity_type = EXCLUDED.exclusivity_type,
+        exclusivity_until = EXCLUDED.exclusivity_until,
+        commission_pct = EXCLUDED.commission_pct,
+        notes = EXCLUDED.notes,
         featured = EXCLUDED.featured,
         status = EXCLUDED.status
     `, [id, propCode, propTitle, description || '', propType, propOperation, Number(price) || 0, priceMax ? Number(priceMax) : null, currency || 'USD',
       Number(areaTotal) || 0, areaMax ? Number(areaMax) : null, Number(areaBuilt) || 0, Number(bedrooms) || 0, Number(bathrooms) || 0, Number(parkingSpots) || 0,
       address || '', zone || '', city || 'Arequipa',
       features || [], status || 'disponible', images || [], agentId || null, Number(commissionPct) || 0,
-      featured || false, isPublic !== false, projectId || null, projectName || '', developer || '', soldPercentage ? Number(soldPercentage) : null, isProject || false, unitFeature || '']);
+      featured || false, isPublic !== false, projectId || null, projectName || '', developer || '', soldPercentage ? Number(soldPercentage) : null, isProject || false, unitFeature || '',
+      portfolioType || (projectId ? 'desarrollador' : 'propio'), ownerContactId || null, ownerName || '', ownerPhone || '', exclusivityType || 'no_exclusivo', exclusivityUntil || '', notes || '']);
 
     res.status(201).json({ id, message: 'Propiedad creada' });
   } catch (err) {
@@ -731,8 +895,150 @@ const VALID_PROPERTY_COLS = new Set([
   'currency', 'area_total', 'area_max', 'area_built', 'bedrooms', 'bathrooms',
   'parking_spots', 'address', 'zone', 'city', 'features', 'status', 'images',
   'agent_id', 'commission_pct', 'featured', 'project_name', 'developer',
-  'sold_percentage', 'is_project', 'is_public', 'project_id', 'unit_feature', 'notes'
+  'sold_percentage', 'is_project', 'is_public', 'project_id', 'unit_feature', 'notes',
+  'portfolio_type', 'owner_contact_id', 'owner_name', 'owner_phone', 'exclusivity_type', 'exclusivity_until'
 ]);
+
+const ALLOWED_BULK_TYPES = new Set(['terreno', 'departamento', 'casa', 'penthouse', 'oficina', 'local_comercial', 'proyecto_preventa']);
+const ALLOWED_BULK_OPERATIONS = new Set(['venta', 'alquiler', 'preventa']);
+const ALLOWED_BULK_STATUSES = new Set(['disponible', 'en_negociacion', 'reservada', 'vendida', 'alquilada']);
+
+router.post('/api/crm/properties/bulk', async (req, res) => {
+  const { projectId, units, portfolioType } = req.body || {};
+
+  if (!Array.isArray(units) || units.length === 0) {
+    return res.status(400).json({ error: 'Debe enviar al menos una unidad para importar.' });
+  }
+  if (units.length > 500) {
+    return res.status(400).json({ error: 'El máximo permitido por carga masiva es de 500 unidades.' });
+  }
+
+  let projectRow = null;
+  if (projectId && projectId !== 'independent') {
+    const pRes = await query('SELECT * FROM projects WHERE id = $1', [projectId]);
+    if (!pRes.rows[0]) {
+      return res.status(404).json({ error: 'El proyecto seleccionado no existe.' });
+    }
+    projectRow = pRes.rows[0];
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const inserted = [];
+    const baseTs = Date.now();
+
+    for (let i = 0; i < units.length; i++) {
+      const u = units[i] || {};
+      const title = String(u.title || '').trim();
+      if (!title) {
+        throw new Error(`Fila ${i + 1}: El título / identificador de unidad es obligatorio.`);
+      }
+
+      const rawType = String(u.type || projectRow?.type || 'terreno').trim().toLowerCase();
+      const propType = ALLOWED_BULK_TYPES.has(rawType) ? rawType : 'terreno';
+
+      const rawOp = String(u.operation || projectRow?.operation || 'venta').trim().toLowerCase();
+      const propOp = ALLOWED_BULK_OPERATIONS.has(rawOp) ? rawOp : 'venta';
+
+      const rawStatus = String(u.status || 'disponible').trim().toLowerCase();
+      const propStatus = ALLOWED_BULK_STATUSES.has(rawStatus) ? rawStatus : 'disponible';
+
+      const rawCurr = String(u.currency || projectRow?.currency || 'PEN').trim().toUpperCase();
+      const propCurr = (rawCurr === 'S/' || rawCurr === 'SOLES' || rawCurr === 'PEN') ? 'PEN' : 'USD';
+
+      const price = Number(u.price);
+      const areaTotal = Number(u.areaTotal);
+      if (Number.isNaN(price) || price < 0) {
+        throw new Error(`Fila ${i + 1} (${title}): El precio debe ser un número válido mayor o igual a 0.`);
+      }
+      if (Number.isNaN(areaTotal) || areaTotal < 0) {
+        throw new Error(`Fila ${i + 1} (${title}): El área total debe ser un número válido mayor o igual a 0.`);
+      }
+
+      const id = `prop-bulk-${baseTs}-${i}-${Math.random().toString(36).slice(2, 6)}`;
+      const code = String(u.code || '').trim() || `UND-${String(baseTs).slice(-4)}-${i + 1}`;
+      const unitFeature = String(u.unitFeature || '').trim();
+      const features = unitFeature
+        ? unitFeature.split(/[;,|]/).map((f) => f.trim()).filter(Boolean)
+        : (Array.isArray(u.features) ? u.features : []);
+
+      const finalPortfolioType = portfolioType || u.portfolioType || projectRow?.portfolio_type || (projectRow ? 'desarrollador' : 'corretaje');
+      const commissionPct = u.commissionPct !== undefined && u.commissionPct !== ''
+        ? Number(u.commissionPct) || 0
+        : (Number(projectRow?.commission_pct) || 0);
+
+      await client.query(
+        `INSERT INTO properties (
+           id, code, title, description, type, operation, price, currency,
+           area_total, area_built, bedrooms, bathrooms, parking_spots,
+           address, zone, city, features, status, images, agent_id,
+           commission_pct, featured, is_public, project_id, project_name,
+           developer, is_project, unit_feature, portfolio_type
+         ) VALUES (
+           $1,$2,$3,$4,$5,$6,$7,$8,
+           $9,$10,$11,$12,$13,
+           $14,$15,$16,$17,$18,$19,$20,
+           $21,$22,$23,$24,$25,
+           $26,$27,$28,$29
+         )`,
+        [
+          id,
+          code,
+          title,
+          String(u.description || '').trim(),
+          propType,
+          propOp,
+          price,
+          propCurr,
+          areaTotal,
+          Number(u.areaBuilt) || 0,
+          parseInt(u.bedrooms) || 0,
+          parseInt(u.bathrooms) || 0,
+          parseInt(u.parkingSpots) || 0,
+          String(u.address || projectRow?.address || '').trim(),
+          String(u.zone || projectRow?.zone || '').trim(),
+          String(u.city || projectRow?.city || 'Arequipa').trim(),
+          features,
+          propStatus,
+          [],
+          req.user?.id || null,
+          commissionPct,
+          false,
+          u.isPublic !== false,
+          projectRow ? projectRow.id : null,
+          projectRow ? projectRow.name : '',
+          projectRow ? (projectRow.developer || '') : '',
+          false,
+          unitFeature,
+          finalPortfolioType,
+        ]
+      );
+
+      inserted.push({ id, code, title });
+    }
+
+    await client.query('COMMIT');
+    await logAudit(req, {
+      action: 'property.bulk_import',
+      entityType: 'property',
+      entityId: projectRow ? projectRow.id : null,
+      summary: `Importó masivamente ${inserted.length} unidades${projectRow ? ` al proyecto "${projectRow.name}"` : ' independientes'}.`,
+      metadata: { count: inserted.length, projectId: projectRow?.id || null },
+    });
+    res.status(201).json({
+      imported: inserted.length,
+      message: `${inserted.length} unidades importadas correctamente.`,
+      units: inserted,
+    });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('[Bulk Import Properties Error]:', err.message);
+    res.status(400).json({ error: err.message });
+  } finally {
+    client.release();
+  }
+});
 
 router.put('/api/crm/properties/:id', validateData(propertySchema), async (req, res) => {
   try {
@@ -765,6 +1071,13 @@ router.put('/api/crm/properties/:id', validateData(propertySchema), async (req, 
 
     vals.push(req.params.id);
     await query(`UPDATE properties SET ${sets.join(', ')} WHERE id = $${idx}`, vals);
+    await logAudit(req, {
+      action: 'property.update',
+      entityType: 'property',
+      entityId: req.params.id,
+      summary: `Actualizó la unidad ${fields.title || req.params.id}${fields.price !== undefined ? ` (Precio: ${fields.price})` : ''}${fields.status ? ` (Estado: ${fields.status})` : ''}.`,
+      metadata: { updatedFields: Object.keys(fields), price: fields.price, status: fields.status },
+    });
     res.json({ message: 'Propiedad actualizada' });
   } catch (err) {
     console.error('Error al actualizar propiedad:', err);
@@ -774,7 +1087,14 @@ router.put('/api/crm/properties/:id', validateData(propertySchema), async (req, 
 
 router.delete('/api/crm/properties/:id', requireRole(...MANAGER_ROLES), async (req, res) => {
   try {
+    const prev = await query('SELECT title, code FROM properties WHERE id = $1', [req.params.id]);
     await query('DELETE FROM properties WHERE id = $1', [req.params.id]);
+    await logAudit(req, {
+      action: 'property.delete',
+      entityType: 'property',
+      entityId: req.params.id,
+      summary: `Eliminó la unidad "${prev.rows[0]?.title || req.params.id}" (${prev.rows[0]?.code || ''}).`,
+    });
     res.json({ message: 'Propiedad eliminada' });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -792,20 +1112,35 @@ router.get('/api/crm/deals', async (req, res) => {
     const offset = (page - 1) * limit;
     const search = req.query.search || '';
     const kanban = req.query.kanban === 'true';
-    
-    let whereClause = '';
+
+    const conditions = [];
     const params = [];
-    if (search) {
-      whereClause = 'WHERE title ILIKE $1 OR notes ILIKE $1';
-      params.push(`%${search}%`);
+    let idx = 1;
+
+    // RBAC: asesores solo ven sus propias oportunidades en el embudo
+    if (!isManager(req.user)) {
+      conditions.push(`(agent_id = $${idx} OR agent_id IS NULL)`);
+      params.push(req.user.id);
+      idx++;
     }
+
+    if (search) {
+      conditions.push(`(title ILIKE $${idx} OR notes ILIKE $${idx})`);
+      params.push(`%${search}%`);
+      idx++;
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
     let rows;
     if (kanban) {
       const resKanban = await query(`SELECT * FROM deals ${whereClause} ORDER BY created_at DESC`, params);
       rows = resKanban.rows;
     } else {
-      const resPaginated = await query(`SELECT * FROM deals ${whereClause} ORDER BY created_at DESC LIMIT ${params.length + 1} OFFSET ${params.length + 2}`, [...params, limit, offset]);
+      const resPaginated = await query(
+        `SELECT * FROM deals ${whereClause} ORDER BY created_at DESC LIMIT $${idx} OFFSET $${idx + 1}`,
+        [...params, limit, offset]
+      );
       rows = resPaginated.rows;
     }
     
@@ -1331,7 +1666,21 @@ router.put('/api/crm/lead-channels/:id', requireRole(...MANAGER_ROLES), async (r
 
 router.get('/api/crm/projects', async (_req, res) => {
   try {
-    const { rows } = await query('SELECT * FROM projects ORDER BY created_at DESC');
+    const { rows } = await query(
+      `SELECT pr.*,
+              COALESCE(u.units_total, 0)::int AS units_total,
+              COALESCE(u.units_available, 0)::int AS units_available
+       FROM projects pr
+       LEFT JOIN (
+         SELECT project_id,
+                COUNT(*) AS units_total,
+                COUNT(*) FILTER (WHERE status IS NULL OR status IN ('disponible', 'en_negociacion')) AS units_available
+         FROM properties
+         WHERE project_id IS NOT NULL AND TRIM(project_id) <> ''
+         GROUP BY project_id
+       ) u ON u.project_id = pr.id
+       ORDER BY pr.created_at DESC`
+    );
     res.json(rowsToCamel(rows));
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1342,14 +1691,16 @@ router.post('/api/crm/projects', validateData(projectSchema), async (req, res) =
   try {
     const { id: reqId, name, developer, type, operation, currency, priceMin, priceMax,
       areaMin, areaMax, soldPercentage, status, address, zone, city, features,
-      description, images, isPublic, featured, isProject, contactName, contactEmail, contactPhone, notes } = req.body;
+      description, images, isPublic, featured, isProject, contactName, contactEmail, contactPhone, notes,
+      portfolioType, category, commissionPct } = req.body;
 
     const id = reqId || `proj-${Date.now()}`;
     await query(`
       INSERT INTO projects (id, name, developer, type, operation, currency, price_min, price_max,
         area_min, area_max, sold_percentage, status, address, zone, city, features,
-        description, images, is_public, featured, is_project, contact_name, contact_email, contact_phone, notes)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
+        description, images, is_public, featured, is_project, contact_name, contact_email, contact_phone, notes,
+        portfolio_type, category, commission_pct)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)
       ON CONFLICT (id) DO UPDATE SET
         name = EXCLUDED.name,
         developer = EXCLUDED.developer,
@@ -1374,7 +1725,10 @@ router.post('/api/crm/projects', validateData(projectSchema), async (req, res) =
         contact_name = EXCLUDED.contact_name,
         contact_email = EXCLUDED.contact_email,
         contact_phone = EXCLUDED.contact_phone,
-        notes = EXCLUDED.notes
+        notes = EXCLUDED.notes,
+        portfolio_type = EXCLUDED.portfolio_type,
+        category = EXCLUDED.category,
+        commission_pct = EXCLUDED.commission_pct
     `, [id, name, developer || '', type || 'proyecto_preventa', operation || 'preventa', currency || 'PEN',
       priceMin ? Number(priceMin) : null, priceMax ? Number(priceMax) : null,
       areaMin ? Number(areaMin) : null, areaMax ? Number(areaMax) : null,
@@ -1382,13 +1736,22 @@ router.post('/api/crm/projects', validateData(projectSchema), async (req, res) =
       status || 'disponible', address || '', zone || '', city || 'Arequipa',
       features || [], description || '', images || [],
       isPublic !== false, featured || false, isProject !== false,
-      contactName || '', contactEmail || '', contactPhone || '', notes || '']);
+      contactName || '', contactEmail || '', contactPhone || '', notes || '',
+      portfolioType || 'propio', category || '', commissionPct !== undefined && commissionPct !== '' ? Number(commissionPct) : 0]);
 
     res.status(201).json({ id, message: 'Proyecto creado' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
+
+const VALID_PROJECT_COLS = new Set([
+  'name', 'developer', 'type', 'operation', 'currency', 'price_min', 'price_max',
+  'area_min', 'area_max', 'sold_percentage', 'status', 'address', 'zone', 'city',
+  'features', 'description', 'images', 'is_public', 'featured', 'is_project',
+  'contact_name', 'contact_email', 'contact_phone', 'notes',
+  'portfolio_type', 'category', 'commission_pct', 'masterplan_url'
+]);
 
 router.put('/api/crm/projects/:id', async (req, res) => {
   try {
@@ -1398,8 +1761,10 @@ router.put('/api/crm/projects/:id', async (req, res) => {
     let idx = 1;
 
     for (const [key, value] of Object.entries(fields)) {
-      if (key === 'id') continue;
-      sets.push(`${toSnake(key)} = $${idx}`);
+      if (key === 'id' || key === 'createdAt' || key === 'created_at') continue;
+      const snakeKey = toSnake(key);
+      if (!VALID_PROJECT_COLS.has(snakeKey)) continue;
+      sets.push(`${snakeKey} = $${idx}`);
       vals.push(value);
       idx++;
     }
@@ -1634,6 +1999,842 @@ router.put('/api/crm/portal-config', requireRole(...MANAGER_ROLES), async (req, 
     ]);
 
     res.json({ success: true, message: 'Configuración del portal actualizada en base de datos' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ══════════════════════════════════════════════════
+// RESERVAS / SEPARACIONES CON BLOQUEO TEMPORAL
+// ══════════════════════════════════════════════════
+
+router.get('/api/crm/reservations', async (req, res) => {
+  try {
+    // Liberar automáticamente cualquier reserva vencida antes de listar
+    await releaseExpiredReservations();
+
+    const propertyId = req.query.propertyId;
+    const status = req.query.status;
+    const conditions = [];
+    const params = [];
+    let idx = 1;
+
+    if (!isManager(req.user)) {
+      conditions.push(`(r.agent_id = $${idx} OR r.agent_id IS NULL)`);
+      params.push(req.user.id);
+      idx++;
+    }
+    if (propertyId) {
+      conditions.push(`r.property_id = $${idx}`);
+      params.push(propertyId);
+      idx++;
+    }
+    if (status) {
+      conditions.push(`r.status = $${idx}`);
+      params.push(status);
+      idx++;
+    }
+
+    const whereStr = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const { rows } = await query(
+      `SELECT r.*, p.title AS property_title, p.code AS property_code, p.project_name
+       FROM reservations r
+       LEFT JOIN properties p ON p.id = r.property_id
+       ${whereStr}
+       ORDER BY r.created_at DESC
+       LIMIT 200`,
+      params
+    );
+    res.json(rowsToCamel(rows));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/api/crm/reservations', async (req, res) => {
+  const {
+    propertyId,
+    contactId,
+    clientName,
+    clientPhone,
+    amount = 0,
+    currency = 'PEN',
+    voucherRef = '',
+    expiresInDays = 7,
+    notes = '',
+  } = req.body || {};
+
+  if (!propertyId) {
+    return res.status(400).json({ error: 'Debe seleccionar una unidad para separar.' });
+  }
+  if (!clientName || !String(clientName).trim()) {
+    return res.status(400).json({ error: 'El nombre del cliente es obligatorio.' });
+  }
+
+  const days = Math.min(Math.max(parseInt(expiresInDays, 10) || 7, 1), 60);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const propRes = await client.query('SELECT * FROM properties WHERE id = $1 FOR UPDATE', [propertyId]);
+    if (!propRes.rows[0]) {
+      throw new Error('La unidad seleccionada no existe.');
+    }
+    const prop = propRes.rows[0];
+    if (prop.status === 'vendida' || prop.status === 'reservada') {
+      throw new Error(`La unidad "${prop.title}" no está disponible (estado actual: ${prop.status}).`);
+    }
+
+    const id = `resv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+
+    await client.query(
+      `INSERT INTO reservations (
+         id, property_id, contact_id, client_name, client_phone,
+         agent_id, agent_name, amount, currency, voucher_ref,
+         status, reserved_at, expires_at, notes
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'activa',NOW(),$11,$12)`,
+      [
+        id,
+        propertyId,
+        contactId || null,
+        String(clientName).trim(),
+        String(clientPhone || '').trim(),
+        req.user?.id || null,
+        req.user?.name || 'Asesor',
+        Number(amount) || 0,
+        currency === 'USD' ? 'USD' : 'PEN',
+        String(voucherRef || '').trim(),
+        expiresAt,
+        String(notes || '').trim(),
+      ]
+    );
+
+    await client.query("UPDATE properties SET status = 'reservada' WHERE id = $1", [propertyId]);
+    await client.query('COMMIT');
+
+    await logAudit(req, {
+      action: 'reservation.create',
+      entityType: 'reservation',
+      entityId: id,
+      summary: `Separó la unidad "${prop.title}" para ${String(clientName).trim()} por ${days} días (Monto: ${currency} ${Number(amount) || 0}).`,
+      metadata: { propertyId, amount: Number(amount) || 0, currency, expiresAt },
+    });
+
+    broadcastEvent('reservation:created', { reservationId: id, propertyId, expiresAt });
+    res.status(201).json({ id, expiresAt, message: `Unidad "${prop.title}" reservada por ${days} días.` });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(400).json({ error: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+router.put('/api/crm/reservations/:id/release', async (req, res) => {
+  try {
+    const { rows } = await query('SELECT * FROM reservations WHERE id = $1', [req.params.id]);
+    if (!rows[0]) return res.status(404).json({ error: 'Reserva no encontrada' });
+    const resv = rows[0];
+
+    await query("UPDATE reservations SET status = 'cancelada' WHERE id = $1", [resv.id]);
+    await query("UPDATE properties SET status = 'disponible' WHERE id = $1 AND status = 'reservada'", [resv.property_id]);
+
+    await logAudit(req, {
+      action: 'reservation.release',
+      entityType: 'reservation',
+      entityId: resv.id,
+      summary: `Liberó la reserva de "${resv.client_name || 'Cliente'}" (unidad ${resv.property_id}) y volvió a Disponible.`,
+      metadata: { propertyId: resv.property_id },
+    });
+
+    res.json({ message: 'Reserva liberada y unidad disponible nuevamente.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/api/crm/reservations/:id/convert', async (req, res) => {
+  try {
+    const { rows } = await query('SELECT * FROM reservations WHERE id = $1', [req.params.id]);
+    if (!rows[0]) return res.status(404).json({ error: 'Reserva no encontrada' });
+    const resv = rows[0];
+
+    await query("UPDATE reservations SET status = 'convertida' WHERE id = $1", [resv.id]);
+    await query("UPDATE properties SET status = 'vendida' WHERE id = $1", [resv.property_id]);
+
+    await logAudit(req, {
+      action: 'reservation.convert',
+      entityType: 'reservation',
+      entityId: resv.id,
+      summary: `Confirmó venta de la reserva de "${resv.client_name || 'Cliente'}" (unidad ${resv.property_id} marcada como Vendida).`,
+      metadata: { propertyId: resv.property_id },
+    });
+
+    res.json({ message: 'Venta confirmada y unidad marcada como Vendida.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ══════════════════════════════════════════════════
+// AUDITORÍA (AUDIT LOG — SOLO GERENCIA)
+// ══════════════════════════════════════════════════
+
+router.get('/api/crm/audit-logs', requireRole(...MANAGER_ROLES), async (req, res) => {
+  try {
+    const limit = Math.min(parseInt(req.query.limit) || 100, 300);
+    const entityType = req.query.entityType;
+    const conditions = [];
+    const params = [];
+    let idx = 1;
+
+    if (entityType && entityType !== 'all') {
+      conditions.push(`entity_type = $${idx}`);
+      params.push(entityType);
+      idx++;
+    }
+
+    const whereStr = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const { rows } = await query(
+      `SELECT * FROM audit_logs ${whereStr} ORDER BY created_at DESC LIMIT $${idx}`,
+      [...params, limit]
+    );
+    res.json(rowsToCamel(rows));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ══════════════════════════════════════════════════
+// ARM — CLIENTES COMPRADORES / TITULARES (SEPARADOS DE LEADS)
+// ══════════════════════════════════════════════════
+
+router.get('/api/crm/clients', async (req, res) => {
+  try {
+    const search = String(req.query.search || '').trim();
+    const conditions = [];
+    const params = [];
+    let idx = 1;
+
+    if (!isManager(req.user)) {
+      conditions.push(`(c.assigned_agent_id = $${idx} OR c.assigned_agent_id IS NULL)`);
+      params.push(req.user.id);
+      idx++;
+    }
+    if (search) {
+      conditions.push(`(c.full_name ILIKE $${idx} OR c.document_number ILIKE $${idx} OR c.phone ILIKE $${idx} OR c.spouse_full_name ILIKE $${idx})`);
+      params.push(`%${search}%`);
+      idx++;
+    }
+
+    const whereStr = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const { rows } = await query(
+      `SELECT c.*,
+              COALESCE(ct.contracts_count, 0)::int AS contracts_count,
+              COALESCE(ps.pending_installments, 0)::int AS pending_installments,
+              COALESCE(ps.pending_balance, 0)::numeric AS pending_balance
+       FROM clients c
+       LEFT JOIN (
+         SELECT client_id, COUNT(*) AS contracts_count
+         FROM contracts WHERE client_id IS NOT NULL
+         GROUP BY client_id
+       ) ct ON ct.client_id = c.id
+       LEFT JOIN (
+         SELECT client_id,
+                COUNT(*) FILTER (WHERE status IN ('pendiente', 'parcial', 'vencido')) AS pending_installments,
+                COALESCE(SUM(GREATEST(amount - COALESCE(paid_amount, 0), 0)) FILTER (WHERE status IN ('pendiente', 'parcial', 'vencido')), 0) AS pending_balance
+         FROM payment_schedules
+         GROUP BY client_id
+       ) ps ON ps.client_id = c.id
+       ${whereStr}
+       ORDER BY c.created_at DESC
+       LIMIT 300`,
+      params
+    );
+    res.json(rowsToCamel(rows));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+const VALID_CLIENT_COLS = new Set([
+  'lead_id', 'document_type', 'document_number', 'full_name', 'birth_date',
+  'nationality', 'marital_status', 'occupation', 'phone', 'email',
+  'address', 'district', 'city',
+  'spouse_document_type', 'spouse_document_number', 'spouse_full_name',
+  'spouse_phone', 'spouse_email', 'spouse_occupation', 'marriage_regime',
+  'assigned_agent_id', 'notes'
+]);
+
+router.post('/api/crm/clients', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const fullName = String(b.fullName || '').trim();
+    if (!fullName) {
+      return res.status(400).json({ error: 'El nombre completo del cliente titular es obligatorio.' });
+    }
+
+    const id = b.id || `cli-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const maritalStatus = ['soltero', 'casado', 'conviviente', 'divorciado', 'viudo'].includes(b.maritalStatus)
+      ? b.maritalStatus
+      : 'soltero';
+
+    await query(
+      `INSERT INTO clients (
+         id, lead_id, document_type, document_number, full_name, birth_date,
+         nationality, marital_status, occupation, phone, email, address, district, city,
+         spouse_document_type, spouse_document_number, spouse_full_name,
+         spouse_phone, spouse_email, spouse_occupation, marriage_regime,
+         assigned_agent_id, notes
+       ) VALUES (
+         $1,$2,$3,$4,$5,$6,
+         $7,$8,$9,$10,$11,$12,$13,$14,
+         $15,$16,$17,
+         $18,$19,$20,$21,
+         $22,$23
+       )`,
+      [
+        id,
+        b.leadId || null,
+        b.documentType || 'DNI',
+        String(b.documentNumber || '').trim(),
+        fullName,
+        b.birthDate || '',
+        b.nationality || 'Peruana',
+        maritalStatus,
+        String(b.occupation || '').trim(),
+        String(b.phone || '').trim(),
+        String(b.email || '').trim(),
+        String(b.address || '').trim(),
+        String(b.district || '').trim(),
+        String(b.city || 'Arequipa').trim(),
+        b.spouseDocumentType || 'DNI',
+        String(b.spouseDocumentNumber || '').trim(),
+        String(b.spouseFullName || '').trim(),
+        String(b.spousePhone || '').trim(),
+        String(b.spouseEmail || '').trim(),
+        String(b.spouseOccupation || '').trim(),
+        b.marriageRegime || 'sociedad_gananciales',
+        b.assignedAgentId || req.user?.id || null,
+        String(b.notes || '').trim(),
+      ]
+    );
+
+    await logAudit(req, {
+      action: 'client.create',
+      entityType: 'client',
+      entityId: id,
+      summary: `Registró al cliente titular "${fullName}" (${b.documentType || 'DNI'} ${b.documentNumber || 'S/N'})${maritalStatus === 'casado' || maritalStatus === 'conviviente' ? ` — Cónyuge: ${b.spouseFullName || 'Registrado'}` : ''}.`,
+      metadata: { leadId: b.leadId || null, maritalStatus },
+    });
+
+    res.status(201).json({ id, message: 'Cliente registrado correctamente.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/api/crm/clients/:id', async (req, res) => {
+  try {
+    const fields = req.body || {};
+    const sets = [];
+    const vals = [];
+    let idx = 1;
+
+    for (const [key, value] of Object.entries(fields)) {
+      if (key === 'id' || key === 'createdAt' || key === 'updatedAt') continue;
+      const snakeKey = toSnake(key);
+      if (!VALID_CLIENT_COLS.has(snakeKey)) continue;
+      sets.push(`${snakeKey} = $${idx}`);
+      vals.push(value !== undefined ? value : null);
+      idx++;
+    }
+
+    if (sets.length === 0) return res.status(400).json({ error: 'No hay campos para actualizar.' });
+    sets.push('updated_at = CURRENT_TIMESTAMP');
+    vals.push(req.params.id);
+
+    await query(`UPDATE clients SET ${sets.join(', ')} WHERE id = $${idx}`, vals);
+    await logAudit(req, {
+      action: 'client.update',
+      entityType: 'client',
+      entityId: req.params.id,
+      summary: `Actualizó datos del cliente "${fields.fullName || req.params.id}".`,
+    });
+    res.json({ message: 'Cliente actualizado.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/api/crm/clients/:id', requireRole(...MANAGER_ROLES), async (req, res) => {
+  try {
+    const prev = await query('SELECT full_name FROM clients WHERE id = $1', [req.params.id]);
+    await query('DELETE FROM clients WHERE id = $1', [req.params.id]);
+    await logAudit(req, {
+      action: 'client.delete',
+      entityType: 'client',
+      entityId: req.params.id,
+      summary: `Eliminó al cliente "${prev.rows[0]?.full_name || req.params.id}".`,
+    });
+    res.json({ message: 'Cliente eliminado.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ══════════════════════════════════════════════════
+// ARM — CRONOGRAMA DE PAGOS Y COBRANZAS
+// ══════════════════════════════════════════════════
+
+router.get('/api/crm/payment-schedules', async (req, res) => {
+  try {
+    // Actualizar cuotas vencidas automáticamente
+    const todayIso = new Date().toISOString().split('T')[0];
+    await query(
+      "UPDATE payment_schedules SET status = 'vencido' WHERE status = 'pendiente' AND due_date < $1",
+      [todayIso]
+    );
+
+    const { clientId, contractId, status } = req.query;
+    const conditions = [];
+    const params = [];
+    let idx = 1;
+
+    if (clientId && clientId !== 'all') {
+      conditions.push(`ps.client_id = $${idx}`);
+      params.push(clientId);
+      idx++;
+    }
+    if (contractId && contractId !== 'all') {
+      conditions.push(`ps.contract_id = $${idx}`);
+      params.push(contractId);
+      idx++;
+    }
+    if (status && status !== 'all') {
+      conditions.push(`ps.status = $${idx}`);
+      params.push(status);
+      idx++;
+    }
+
+    const whereStr = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const { rows } = await query(
+      `SELECT ps.*,
+              c.full_name AS client_name,
+              c.document_number AS client_document,
+              c.phone AS client_phone,
+              p.title AS property_title,
+              p.project_name AS project_name,
+              ct.code AS contract_code
+       FROM payment_schedules ps
+       LEFT JOIN clients c ON c.id = ps.client_id
+       LEFT JOIN properties p ON p.id = ps.property_id
+       LEFT JOIN contracts ct ON ct.id = ps.contract_id
+       ${whereStr}
+       ORDER BY ps.due_date ASC, ps.installment_number ASC
+       LIMIT 400`,
+      params
+    );
+    res.json(rowsToCamel(rows));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/api/crm/payment-schedules/generate', async (req, res) => {
+  const {
+    clientId,
+    contractId = null,
+    propertyId = null,
+    currency = 'PEN',
+    downPaymentAmount = 0,
+    downPaymentDate,
+    financedAmount = 0,
+    installmentsCount = 12,
+    firstInstallmentDate,
+  } = req.body || {};
+
+  if (!clientId) {
+    return res.status(400).json({ error: 'Debe seleccionar un cliente titular.' });
+  }
+  const count = Math.min(Math.max(parseInt(installmentsCount, 10) || 0, 0), 240);
+  const downAmt = Number(downPaymentAmount) || 0;
+  const finAmt = Number(financedAmount) || 0;
+
+  if (downAmt <= 0 && (count === 0 || finAmt <= 0)) {
+    return res.status(400).json({ error: 'Debe indicar cuota inicial o saldo a financiar con cuotas.' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const created = [];
+    const baseTs = Date.now();
+    const todayStr = new Date().toISOString().split('T')[0];
+
+    let seq = 1;
+    if (downAmt > 0) {
+      const id = `ps-${baseTs}-0`;
+      const due = downPaymentDate || todayStr;
+      await client.query(
+        `INSERT INTO payment_schedules (
+           id, contract_id, client_id, property_id, installment_number,
+           concept, due_date, amount, paid_amount, currency, status
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,0,$9,'pendiente')`,
+        [id, contractId, clientId, propertyId, seq++, 'Cuota Inicial', due, downAmt, currency === 'USD' ? 'USD' : 'PEN']
+      );
+      created.push(id);
+    }
+
+    if (count > 0 && finAmt > 0) {
+      const baseQuota = Math.round((finAmt / count) * 100) / 100;
+      const startDate = new Date((firstInstallmentDate || todayStr) + 'T12:00:00');
+
+      for (let i = 0; i < count; i++) {
+        const d = new Date(startDate);
+        d.setMonth(d.getMonth() + i);
+        const dueStr = d.toISOString().split('T')[0];
+        const quotaAmt = i === count - 1
+          ? Math.round((finAmt - baseQuota * (count - 1)) * 100) / 100
+          : baseQuota;
+        const id = `ps-${baseTs}-${i + 1}`;
+        await client.query(
+          `INSERT INTO payment_schedules (
+             id, contract_id, client_id, property_id, installment_number,
+             concept, due_date, amount, paid_amount, currency, status
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,0,$9,'pendiente')`,
+          [id, contractId, clientId, propertyId, seq++, `Cuota ${i + 1} de ${count}`, dueStr, quotaAmt, currency === 'USD' ? 'USD' : 'PEN']
+        );
+        created.push(id);
+      }
+    }
+
+    await client.query('COMMIT');
+    await logAudit(req, {
+      action: 'schedule.generate',
+      entityType: 'payment_schedule',
+      entityId: clientId,
+      summary: `Generó cronograma de ${created.length} cuotas para cliente ${clientId} (${currency} ${(downAmt + finAmt).toLocaleString('en-US')}).`,
+      metadata: { clientId, contractId, propertyId, totalInstallments: created.length },
+    });
+
+    res.status(201).json({ count: created.length, message: `Cronograma de ${created.length} cuotas generado.` });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+router.put('/api/crm/payment-schedules/:id/pay', async (req, res) => {
+  const { paidAmount, paymentMethod = 'Transferencia', voucherRef = '', notes = '' } = req.body || {};
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `SELECT ps.*, c.full_name AS client_name
+       FROM payment_schedules ps
+       LEFT JOIN clients c ON c.id = ps.client_id
+       WHERE ps.id = $1 FOR UPDATE`,
+      [req.params.id]
+    );
+    if (!rows[0]) {
+      throw new Error('Cuota no encontrada.');
+    }
+    const row = rows[0];
+    const totalAmount = Number(row.amount) || 0;
+    const prevPaid = Number(row.paid_amount) || 0;
+    const payNow = paidAmount !== undefined && paidAmount !== '' ? Number(paidAmount) : Math.max(totalAmount - prevPaid, 0);
+    if (payNow <= 0) {
+      throw new Error('El monto a registrar debe ser mayor a 0.');
+    }
+
+    const newPaid = Math.round((prevPaid + payNow) * 100) / 100;
+    const newStatus = newPaid >= totalAmount - 0.01 ? 'pagado' : 'parcial';
+
+    await client.query(
+      `UPDATE payment_schedules
+       SET paid_amount = $1, status = $2, paid_at = NOW(), payment_method = $3, voucher_ref = $4, notes = $5
+       WHERE id = $6`,
+      [newPaid, newStatus, paymentMethod, voucherRef, notes, row.id]
+    );
+
+    // Registrar ingreso automático en Finanzas (finance_transactions)
+    const txId = `fin-ps-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+    const todayStr = new Date().toISOString().split('T')[0];
+    await client.query(
+      `INSERT INTO finance_transactions (
+         id, type, category, description, amount, currency, date, status, agent_id, client_id, contract_id
+       ) VALUES ($1, 'ingreso', 'Cobranza Cuota', $2, $3, $4, $5, 'pagado', $6, $7, $8)`,
+      [
+        txId,
+        `${row.concept} — ${row.client_name || 'Cliente'}${voucherRef ? ` (Ref: ${voucherRef})` : ''}`,
+        payNow,
+        row.currency || 'PEN',
+        todayStr,
+        req.user?.id || null,
+        row.client_id,
+        row.contract_id || null,
+      ]
+    );
+
+    await client.query('COMMIT');
+    await logAudit(req, {
+      action: 'schedule.payment',
+      entityType: 'payment_schedule',
+      entityId: row.id,
+      summary: `Registró pago de ${row.currency} ${payNow.toLocaleString('en-US')} en "${row.concept}" (${row.client_name || row.client_id}).`,
+      metadata: { paidNow: payNow, newStatus, voucherRef, financeTxId: txId },
+    });
+
+    res.json({ message: 'Pago registrado y abonado en Finanzas.', status: newStatus, paidAmount: newPaid });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(400).json({ error: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+// ══════════════════════════════════════════════════
+// ARM — LIQUIDACIÓN DE COMISIONES (CORRETAJE Y DESARROLLADORES)
+// ══════════════════════════════════════════════════
+
+router.get('/api/crm/commissions', async (req, res) => {
+  try {
+    const conditions = [];
+    const params = [];
+    let idx = 1;
+
+    if (!isManager(req.user)) {
+      conditions.push(`cs.agent_id = $${idx}`);
+      params.push(req.user.id);
+      idx++;
+    }
+
+    const whereStr = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const { rows } = await query(
+      `SELECT cs.*,
+              p.title AS property_title,
+              p.project_name AS project_name,
+              c.full_name AS client_name
+       FROM commission_settlements cs
+       LEFT JOIN properties p ON p.id = cs.property_id
+       LEFT JOIN clients c ON c.id = cs.client_id
+       ${whereStr}
+       ORDER BY cs.created_at DESC
+       LIMIT 200`,
+      params
+    );
+    res.json(rowsToCamel(rows));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/api/crm/commissions', async (req, res) => {
+  try {
+    const {
+      contractId = null,
+      propertyId = null,
+      clientId = null,
+      agentId,
+      agentName = '',
+      portfolioType = 'corretaje',
+      saleAmount = 0,
+      agencyCommissionPct = 4,
+      agentSplitPct = 30,
+      currency = 'PEN',
+      notes = '',
+    } = req.body || {};
+
+    const sale = Number(saleAmount) || 0;
+    const agencyPct = Number(agencyCommissionPct) || 0;
+    const splitPct = Number(agentSplitPct) || 0;
+    const agencyAmt = Math.round(((sale * agencyPct) / 100) * 100) / 100;
+    const agentAmt = Math.round(((agencyAmt * splitPct) / 100) * 100) / 100;
+
+    const id = `comm-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+    await query(
+      `INSERT INTO commission_settlements (
+         id, contract_id, property_id, client_id, agent_id, agent_name,
+         portfolio_type, sale_amount, agency_commission_pct, agency_commission_amount,
+         agent_split_pct, agent_commission_amount, currency, status, notes
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'pendiente',$14)`,
+      [
+        id,
+        contractId,
+        propertyId,
+        clientId,
+        agentId || req.user?.id || null,
+        agentName || req.user?.name || 'Asesor',
+        portfolioType,
+        sale,
+        agencyPct,
+        agencyAmt,
+        splitPct,
+        agentAmt,
+        currency === 'USD' ? 'USD' : 'PEN',
+        notes,
+      ]
+    );
+
+    await logAudit(req, {
+      action: 'commission.create',
+      entityType: 'commission',
+      entityId: id,
+      summary: `Liquidó comisión (${portfolioType}) por venta ${currency} ${sale.toLocaleString('en-US')}: Agencia ${agencyPct}% (${agencyAmt}) / Asesor ${splitPct}% (${agentAmt}).`,
+    });
+
+    res.status(201).json({ id, agencyCommissionAmount: agencyAmt, agentCommissionAmount: agentAmt, message: 'Liquidación de comisión registrada.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/api/crm/commissions/:id/status', requireRole(...MANAGER_ROLES), async (req, res) => {
+  try {
+    const { status, recordExpense = false } = req.body || {};
+    if (!['pendiente', 'aprobada', 'pagada'].includes(status)) {
+      return res.status(400).json({ error: 'Estado de comisión inválido.' });
+    }
+
+    const { rows } = await query('SELECT * FROM commission_settlements WHERE id = $1', [req.params.id]);
+    if (!rows[0]) return res.status(404).json({ error: 'Liquidación no encontrada.' });
+    const comm = rows[0];
+
+    await query(
+      `UPDATE commission_settlements
+       SET status = $1, paid_at = CASE WHEN $1 = 'pagada' THEN NOW() ELSE paid_at END
+       WHERE id = $2`,
+      [status, comm.id]
+    );
+
+    if (status === 'pagada' && recordExpense && Number(comm.agent_commission_amount) > 0) {
+      const txId = `fin-comm-${Date.now()}`;
+      const todayStr = new Date().toISOString().split('T')[0];
+      await query(
+        `INSERT INTO finance_transactions (
+           id, type, category, description, amount, currency, date, status, agent_id, client_id, contract_id
+         ) VALUES ($1, 'egreso', 'Pago de Comisiones', $2, $3, $4, $5, 'pagado', $6, $7, $8)`,
+        [
+          txId,
+          `Liquidación comisión asesor ${comm.agent_name || ''} (${comm.portfolio_type})`,
+          Number(comm.agent_commission_amount),
+          comm.currency || 'PEN',
+          todayStr,
+          comm.agent_id || null,
+          comm.client_id || null,
+          comm.contract_id || null,
+        ]
+      );
+    }
+
+    await logAudit(req, {
+      action: 'commission.status',
+      entityType: 'commission',
+      entityId: comm.id,
+      summary: `Cambió estado de liquidación de comisión (${comm.agent_name}) a "${status}".`,
+    });
+
+    res.json({ message: `Comisión actualizada a "${status}".` });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ══════════════════════════════════════════════════
+// FASE 4 — PLANO / LOTIZADOR INTERACTIVO & BI GERENCIAL
+// ══════════════════════════════════════════════════
+
+router.put('/api/crm/projects/:id/masterplan', async (req, res) => {
+  const { masterplanUrl, pins = [] } = req.body || {};
+  const projectId = req.params.id;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    if (masterplanUrl !== undefined) {
+      await client.query('UPDATE projects SET masterplan_url = $1 WHERE id = $2', [masterplanUrl || '', projectId]);
+    }
+    if (Array.isArray(pins)) {
+      for (const pin of pins) {
+        if (!pin?.propertyId) continue;
+        const x = pin.mapX !== null && pin.mapX !== undefined ? Number(pin.mapX) : null;
+        const y = pin.mapY !== null && pin.mapY !== undefined ? Number(pin.mapY) : null;
+        await client.query('UPDATE properties SET map_x = $1, map_y = $2 WHERE id = $3', [x, y, pin.propertyId]);
+      }
+    }
+    await client.query('COMMIT');
+    await logAudit(req, {
+      action: 'project.masterplan',
+      entityType: 'project',
+      entityId: projectId,
+      summary: `Actualizó plano interactivo del proyecto ${projectId} (${Array.isArray(pins) ? pins.length : 0} pines).`,
+    });
+    res.json({ message: 'Plano interactivo y pines guardados correctamente.' });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+router.get('/api/crm/analytics/bi', async (_req, res) => {
+  try {
+    const [portfolioRes, agentsRes, cashflowRes, overdueRes, clientsRes] = await Promise.all([
+      query(`
+        SELECT COALESCE(NULLIF(TRIM(portfolio_type), ''), CASE WHEN project_id IS NOT NULL AND TRIM(project_id) <> '' THEN 'desarrollador' ELSE 'propio' END) AS portfolio_type,
+               COUNT(*)::int AS total_units,
+               COUNT(*) FILTER (WHERE status = 'disponible')::int AS available_units,
+               COUNT(*) FILTER (WHERE status = 'reservada')::int AS reserved_units,
+               COUNT(*) FILTER (WHERE status = 'vendida')::int AS sold_units,
+               COALESCE(SUM(price) FILTER (WHERE status = 'disponible'), 0)::numeric AS available_value,
+               COALESCE(SUM(price) FILTER (WHERE status = 'vendida'), 0)::numeric AS sold_value
+        FROM properties
+        GROUP BY 1
+      `),
+      query(`
+        SELECT a.id, a.name, a.role,
+               COUNT(DISTINCT d.id)::int AS total_deals,
+               COUNT(DISTINCT d.id) FILTER (WHERE d.stage = 'ganado')::int AS won_deals,
+               COALESCE(SUM(d.value) FILTER (WHERE d.stage = 'ganado'), 0)::numeric AS won_volume
+        FROM agents a
+        LEFT JOIN deals d ON d.agent_id = a.id
+        WHERE a.active = TRUE
+        GROUP BY a.id, a.name, a.role
+        ORDER BY won_volume DESC, total_deals DESC
+        LIMIT 10
+      `),
+      query(`
+        SELECT SUBSTRING(due_date FROM 1 FOR 7) AS month,
+               COALESCE(SUM(GREATEST(amount - COALESCE(paid_amount, 0), 0)), 0)::numeric AS expected_amount,
+               COUNT(*)::int AS installments_count
+        FROM payment_schedules
+        WHERE status IN ('pendiente', 'parcial', 'vencido')
+          AND due_date >= TO_CHAR(CURRENT_DATE, 'YYYY-MM-01')
+        GROUP BY 1
+        ORDER BY 1 ASC
+        LIMIT 6
+      `),
+      query(`
+        SELECT COUNT(*)::int AS overdue_count,
+               COALESCE(SUM(GREATEST(amount - COALESCE(paid_amount, 0), 0)), 0)::numeric AS overdue_amount
+        FROM payment_schedules
+        WHERE status = 'vencido' OR (status = 'pendiente' AND due_date < TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD'))
+      `),
+      query('SELECT COUNT(*)::int AS total_clients FROM clients'),
+    ]);
+
+    res.json({
+      portfolioByLine: rowsToCamel(portfolioRes.rows),
+      agentLeaderboard: rowsToCamel(agentsRes.rows),
+      cashflowProjection: rowsToCamel(cashflowRes.rows),
+      overdue: rowToCamel(overdueRes.rows[0] || { overdue_count: 0, overdue_amount: 0 }),
+      totalClients: clientsRes.rows[0]?.total_clients || 0,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

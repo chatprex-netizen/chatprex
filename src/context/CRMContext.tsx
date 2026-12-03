@@ -28,7 +28,6 @@ import {
 } from '../types';
 import { apiClient, fetchPublicApi, getStoredAuthToken } from '../lib/api-client';
 import { getAIConfigFromServer } from '../lib/aiService';
-import { INITIAL_PROPERTIES } from '../data/initialData';
 
 export const DEFAULT_PORTAL_CONFIG: PortalConfig = {
   heroBadge: 'Proyectos en Preventa & Propiedades Exclusivas',
@@ -125,7 +124,7 @@ interface CRMContextType {
   deleteAgent: (id: string) => Promise<void>;
   
   // Paginación y Filtrado
-  fetchProperties: (page?: number, search?: string, filters?: string) => Promise<void>;
+  fetchProperties: (page?: number, search?: string, filters?: string, limit?: number) => Promise<void>;
   fetchContacts: (page?: number, search?: string) => Promise<void>;
   fetchDeals: (page?: number, search?: string, kanban?: boolean) => Promise<void>;
   fetchTasks: (startDate?: string, endDate?: string) => Promise<void>;
@@ -202,8 +201,8 @@ const CRMContext = createContext<CRMContextType | undefined>(undefined);
 const LOCAL_STORAGE_KEY_PREFIX = 'prexup_data_v3_';
 
 export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [properties, setProperties] = useState<Property[]>(INITIAL_PROPERTIES);
-  const [propertiesTotal, setPropertiesTotal] = useState(INITIAL_PROPERTIES.length);
+  const [properties, setProperties] = useState<Property[]>([]);
+  const [propertiesTotal, setPropertiesTotal] = useState(0);
 
   const [deals, setDeals] = useState<Deal[]>([]);
   const [dealsTotal, setDealsTotal] = useState(0);
@@ -488,14 +487,19 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const fetchPublicPortalData = async () => {
     try {
-      const [publicProps, publicPortal] = await Promise.allSettled([
+      const [publicProjects, publicProps, publicPortal] = await Promise.allSettled([
+        fetchPublicApi<Project[]>('/projects'),
         fetchPublicApi<PaginatedResponse<Property>>('/properties?limit=100'),
         fetchPublicApi<PortalConfig>('/portal-config'),
       ]);
 
-      if (publicProps.status === 'fulfilled' && publicProps.value?.data?.length) {
+      if (publicProjects.status === 'fulfilled' && Array.isArray(publicProjects.value)) {
+        setProjects(publicProjects.value);
+      }
+
+      if (publicProps.status === 'fulfilled' && Array.isArray(publicProps.value?.data)) {
         setProperties(publicProps.value.data);
-        setPropertiesTotal(publicProps.value.total || publicProps.value.data.length);
+        setPropertiesTotal(publicProps.value.total ?? publicProps.value.data.length);
       }
 
       if (publicPortal.status === 'fulfilled' && publicPortal.value?.heroTitle) {

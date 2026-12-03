@@ -1,5 +1,6 @@
 import { query } from './db.js';
 import { broadcastEvent } from './realtime.js';
+import { releaseExpiredReservations } from './api-crm.js';
 
 const notifiedToday = new Set();
 
@@ -16,6 +17,8 @@ export async function runAutomatedReminders() {
     checkedAt: new Date().toISOString(),
     upcomingAppointmentsNotified: 0,
     coldLeadsNotified: 0,
+    expiredReservationsReleased: 0,
+    slaAlertsNotified: 0,
   };
 
   const today = todayKey();
@@ -101,6 +104,53 @@ export async function runAutomatedReminders() {
     }
   } catch (err) {
     console.warn('[Reminders] Error revisando leads fríos:', err.message);
+  }
+
+  // 3. Liberación automática de reservas / separaciones vencidas
+  try {
+    summary.expiredReservationsReleased = await releaseExpiredReservations();
+  } catch (err) {
+    console.warn('[Reminders] Error liberando reservas vencidas:', err.message);
+  }
+
+  // 4. Alerta SLA: leads nuevos sin primer contacto después de 15 minutos
+  try {
+    const { rows: slaLeads } = await query(
+      `SELECT id, name, phone, assigned_agent_id, created_at
+       FROM contacts
+       WHERE pipeline_stage = 'nuevo_prospecto'
+         AND last_contact_date IS NULL
+         AND created_at < NOW() - INTERVAL '15 minutes'
+         AND created_at > NOW() - INTERVAL '24 hours'
+       LIMIT 20`
+    );
+
+    for (const lead of slaLeads) {
+      const dedupKey = `sla:${today}:${lead.id}`;
+      if (notifiedToday.has(dedupKey)) continue;
+      notifiedToday.add(dedupKey);
+
+      const notifId = `notif-sla-${lead.id}`;
+      await query(
+        `INSERT INTO notifications (id, title, message, type, read, user_id)
+         VALUES ($1, $2, $3, 'warning', FALSE, $4)
+         ON CONFLICT (id) DO NOTHING`,
+        [
+          notifId,
+          'Alerta SLA: Lead sin Atención (+15 min)',
+          `${lead.name}${lead.phone ? ` (${lead.phone})` : ''} espera primer contacto hace más de 15 minutos.`,
+          lead.assigned_agent_id || null,
+        ]
+      );
+      broadcastEvent('reminder:sla-alert', {
+        contactId: lead.id,
+        name: lead.name,
+        assignedAgentId: lead.assigned_agent_id,
+      });
+      summary.slaAlertsNotified++;
+    }
+  } catch (err) {
+    console.warn('[Reminders] Error revisando SLA de leads:', err.message);
   }
 
   // Limpiar caché de días anteriores si crece demasiado

@@ -50,6 +50,9 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
 
   const [name, setName] = useState('');
   const [developer, setDeveloper] = useState('');
+  const [portfolioType, setPortfolioType] = useState<'propio' | 'desarrollador'>('propio');
+  const [category, setCategory] = useState<string>('casa_campo');
+  const [commissionPct, setCommissionPct] = useState<string | number>(0);
   const [type, setType] = useState<string>('proyecto_preventa');
   const [operation, setOperation] = useState<string>('preventa');
   const [currency, setCurrency] = useState<'PEN' | 'USD'>('PEN');
@@ -81,6 +84,9 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     if (projectToEdit) {
       setName(projectToEdit.name || '');
       setDeveloper(projectToEdit.developer || '');
+      setPortfolioType((projectToEdit.portfolioType as 'propio' | 'desarrollador') || 'propio');
+      setCategory(projectToEdit.category || 'casa_campo');
+      setCommissionPct(projectToEdit.commissionPct ?? 0);
       setType(projectToEdit.type || 'proyecto_preventa');
       setOperation(projectToEdit.operation || 'preventa');
       setCurrency(projectToEdit.currency || 'PEN');
@@ -108,6 +114,9 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     } else {
       setName('');
       setDeveloper('Inmobiliaria CasaYa');
+      setPortfolioType('propio');
+      setCategory('casa_campo');
+      setCommissionPct(0);
       setType('proyecto_preventa');
       setOperation('preventa');
       setCurrency('PEN');
@@ -208,6 +217,9 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     const payload: Partial<Project> = {
       name: name.trim(),
       developer: developer.trim() || 'Inmobiliaria CasaYa',
+      portfolioType,
+      category,
+      commissionPct: commissionPct !== '' ? Number(commissionPct) : 0,
       type,
       operation,
       currency,
@@ -283,6 +295,56 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
             />
             <span>🏗️ ¿Es Proyecto / Desarrollo?</span>
           </label>
+        </div>
+
+        {/* Línea de Negocio, Concepto y Comisión */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/70">
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Línea de Negocio
+            </label>
+            <select
+              value={portfolioType}
+              onChange={(e) => setPortfolioType(e.target.value as 'propio' | 'desarrollador')}
+              className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-semibold outline-none focus:border-[#1154FF]"
+            >
+              <option value="propio">Proyecto Propio</option>
+              <option value="desarrollador">Desarrollador Tercero</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Concepto / Categoría
+            </label>
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-semibold outline-none focus:border-[#1154FF]"
+            >
+              <option value="casa_playa">Casa de Playa</option>
+              <option value="casa_campo">Casa de Campo</option>
+              <option value="primera_vivienda">Primera Vivienda</option>
+              <option value="residencial">Residencial / Condominio</option>
+              <option value="comercial">Comercial / Mixto</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Comisión Pactada (%)
+            </label>
+            <input
+              type="number"
+              step="0.1"
+              min={0}
+              max={100}
+              value={commissionPct}
+              onChange={(e) => setCommissionPct(e.target.value)}
+              placeholder="Ej. 4.0"
+              className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none focus:border-[#1154FF]"
+            />
+          </div>
         </div>
 
         {/* 1. Subida de Fotos desde PC */}

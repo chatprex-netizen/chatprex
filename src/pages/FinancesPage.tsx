@@ -9,18 +9,26 @@ import {
   TrendingUp,
   RefreshCw,
   Settings,
-  Clock
+  Clock,
+  UserCheck,
+  CalendarClock,
+  Percent
 } from 'lucide-react';
 import { useCRM } from '../context/CRMContext';
 import { FinanceTransactionModal } from '../components/finances/FinanceTransactionModal';
+import { ClientsPanel } from '../components/finances/ClientsPanel';
+import { PaymentSchedulesPanel } from '../components/finances/PaymentSchedulesPanel';
+import { CommissionsPanel } from '../components/finances/CommissionsPanel';
 import { FinanceTransaction } from '../types';
 import { StatCard } from '../components/common/StatCard';
 
 
 type DisplayCurrency = 'USD' | 'PEN' | 'MXN';
+type ArmTab = 'movimientos' | 'clientes' | 'cobranzas' | 'comisiones';
 
 export const FinancesPage: React.FC = () => {
   const { financeTransactions, deleteFinanceTransaction } = useCRM();
+  const [activeTab, setActiveTab] = useState<ArmTab>('movimientos');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedTx, setSelectedTx] = useState<FinanceTransaction | undefined>(undefined);
   
@@ -195,7 +203,41 @@ export const FinancesPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Summary Cards */}
+      {/* Pestañas ARM: Movimientos, Clientes Compradores, Cobranzas, Comisiones */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        {[
+          { id: 'movimientos', label: 'Movimientos Caja', icon: Wallet },
+          { id: 'clientes', label: 'Clientes Compradores', icon: UserCheck },
+          { id: 'cobranzas', label: 'Cronograma & Cobranzas', icon: CalendarClock },
+          { id: 'comisiones', label: 'Liquidación Comisiones', icon: Percent },
+        ].map((t) => {
+          const Icon = t.icon;
+          const active = activeTab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setActiveTab(t.id as ArmTab)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                active
+                  ? 'bg-[#004aad] text-white shadow-sm'
+                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              <span>{t.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {activeTab === 'clientes' && <ClientsPanel />}
+      {activeTab === 'cobranzas' && <PaymentSchedulesPanel />}
+      {activeTab === 'comisiones' && <CommissionsPanel />}
+
+      {activeTab === 'movimientos' && (
+        <>
+          {/* Summary Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
         <StatCard
           title="Ingresos"
@@ -342,6 +384,8 @@ export const FinancesPage: React.FC = () => {
           </table>
         </div>
       </div>
+        </>
+      )}
 
       <FinanceTransactionModal 
         isOpen={isModalOpen}

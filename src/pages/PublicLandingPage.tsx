@@ -24,13 +24,26 @@ export const PublicLandingPage: React.FC = () => {
     setCurrency(prev => prev === 'S/' ? 'USD' : 'S/');
   };
 
-  // Sourcing directo desde projects (con fallback a properties si no hay proyectos creados)
+  // Catálogo unificado: Proyectos públicos (1 tarjeta por proyecto con fotos del proyecto)
+  // + Propiedades independientes públicas (casas, departamentos, terrenos en corretaje/propios)
+  // Las unidades/lotes pertenecientes a un proyecto NO se listan individualmente aquí para no saturar el portal.
   const propertyList = useMemo(() => {
-    if (Array.isArray(projects) && projects.length > 0) {
-      return projects.filter(p => p && p.isPublic !== false);
-    }
-    const list = Array.isArray(properties) ? properties : [];
-    return list.filter(p => p && p.isPublic !== false);
+    const publicProjects = (Array.isArray(projects) ? projects : [])
+      .filter(p => p && p.isPublic !== false)
+      .map(p => ({ ...p, isProject: true }));
+
+    const publicIndependentProps = (Array.isArray(properties) ? properties : [])
+      .filter(p => {
+        if (!p || p.isPublic === false) return false;
+        const hasProject = Boolean(p.projectId && String(p.projectId).trim()) ||
+                           Boolean(p.projectName && String(p.projectName).trim());
+        const status = (p.status || 'disponible').toLowerCase();
+        const isHiddenStatus = ['vendida', 'vendido', 'inactivo', 'archivado'].includes(status);
+        return !hasProject && !isHiddenStatus;
+      })
+      .map(p => ({ ...p, isProject: false }));
+
+    return [...publicProjects, ...publicIndependentProps];
   }, [projects, properties]);
 
   // Lista de zonas disponibles
