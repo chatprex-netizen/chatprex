@@ -92,7 +92,7 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
     bathrooms: '' as string | number,
     parkingSpots: '' as string | number,
     status: 'disponible' as PropertyStatus,
-    agentId: agents[0]?.id || '',
+    agentId: '',
     commissionPct: 4.0,
     isPublic: true,
     featured: false,
@@ -127,7 +127,7 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
         bathrooms: propertyToEdit.bathrooms || '',
         parkingSpots: propertyToEdit.parkingSpots || '',
         status: propertyToEdit.status || 'disponible',
-        agentId: propertyToEdit.agentId || agents[0]?.id || '',
+        agentId: propertyToEdit.agentId || '',
         commissionPct: propertyToEdit.commissionPct ?? 4.0,
         isPublic: propertyToEdit.isPublic !== false,
         featured: Boolean(propertyToEdit.featured),
@@ -160,7 +160,7 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
         bathrooms: '',
         parkingSpots: '',
         status: 'disponible',
-        agentId: agents[0]?.id || '',
+        agentId: '',
         commissionPct: defaultProj?.commissionPct ?? 4.0,
         isPublic: true,
         featured: false,
@@ -292,6 +292,7 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
         bathrooms: formData.bathrooms === '' ? 0 : Number(formData.bathrooms),
         parkingSpots: formData.parkingSpots === '' ? 0 : Number(formData.parkingSpots),
         commissionPct: Number(formData.commissionPct) || 0,
+        agentId: (formData.agentId || null) as any,
         isPublic: Boolean(formData.isPublic),
         featured: Boolean(formData.featured),
         images: formData.images.slice(0, MAX_PROPERTY_IMAGES),
@@ -713,11 +714,14 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
               onChange={(e) => setFormData({ ...formData, agentId: e.target.value })}
               className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:border-[#1154FF] outline-none text-slate-900 dark:text-slate-100"
             >
-              {agents.map((ag) => (
-                <option key={ag.id} value={ag.id}>
-                  {ag.name} ({ag.role})
-                </option>
-              ))}
+              <option value="">Todos los asesores habilitados</option>
+              {agents
+                .filter((ag) => ag.active !== false)
+                .map((ag) => (
+                  <option key={ag.id} value={ag.id}>
+                    {ag.name} ({ag.role})
+                  </option>
+                ))}
             </select>
           </div>
 
