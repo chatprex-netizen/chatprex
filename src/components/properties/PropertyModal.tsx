@@ -1,8 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Modal } from '../common/Modal';
 import { Property, PropertyType, PropertyOperation, PropertyStatus } from '../../types';
 import { useCRM } from '../../context/CRMContext';
-import { Building2, Home, MapPin, DollarSign, UserCheck, Sparkles, Tag } from 'lucide-react';
+import { Building2, Home, MapPin, DollarSign, UserCheck, Sparkles, Tag, Upload, Trash2, Star, Image as ImageIcon, Globe } from 'lucide-react';
+
+const MAX_PROPERTY_IMAGES = 4;
 
 interface PropertyModalProps {
   isOpen: boolean;
@@ -65,6 +67,7 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
   propertyToEdit,
 }) => {
   const { addProperty, updateProperty, addNotification, agents, projects, contacts } = useCRM();
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
 
   const [formData, setFormData] = useState({
     code: '',
@@ -91,6 +94,9 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
     status: 'disponible' as PropertyStatus,
     agentId: agents[0]?.id || '',
     commissionPct: 4.0,
+    isPublic: true,
+    featured: false,
+    images: [] as string[],
     notes: '',
   });
 
@@ -123,6 +129,9 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
         status: propertyToEdit.status || 'disponible',
         agentId: propertyToEdit.agentId || agents[0]?.id || '',
         commissionPct: propertyToEdit.commissionPct ?? 4.0,
+        isPublic: propertyToEdit.isPublic !== false,
+        featured: Boolean(propertyToEdit.featured),
+        images: Array.isArray(propertyToEdit.images) ? propertyToEdit.images.slice(0, MAX_PROPERTY_IMAGES) : [],
         notes: propertyToEdit.notes || '',
       });
     } else {
@@ -153,10 +162,84 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
         status: 'disponible',
         agentId: agents[0]?.id || '',
         commissionPct: defaultProj?.commissionPct ?? 4.0,
+        isPublic: true,
+        featured: false,
+        images: [],
         notes: '',
       });
     }
   }, [propertyToEdit, isOpen, agents, projects]);
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    const remainingSlots = MAX_PROPERTY_IMAGES - formData.images.length;
+    if (remainingSlots <= 0) {
+      addNotification('Límite alcanzado', `Solo se permiten hasta ${MAX_PROPERTY_IMAGES} imágenes por propiedad.`, 'warning');
+      e.target.value = '';
+      return;
+    }
+
+    const filesToProcess = Array.from(files).slice(0, remainingSlots);
+    if (files.length > remainingSlots) {
+      addNotification('Máximo 4 imágenes', `Se cargaron las primeras ${remainingSlots} fotos para respetar el límite de ${MAX_PROPERTY_IMAGES}.`, 'info');
+    }
+
+    filesToProcess.forEach((file) => {
+      if (!file.type.startsWith('image/')) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const maxDim = 1200;
+          let width = img.width;
+          let height = img.height;
+          if (width > maxDim || height > maxDim) {
+            if (width > height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx?.drawImage(img, 0, 0, width, height);
+          const compressed = canvas.toDataURL('image/jpeg', 0.82);
+
+          setFormData((prev) => {
+            if (prev.images.length >= MAX_PROPERTY_IMAGES) return prev;
+            return { ...prev, images: [...prev.images, compressed].slice(0, MAX_PROPERTY_IMAGES) };
+          });
+        };
+        img.src = String(ev.target?.result || '');
+      };
+      reader.readAsDataURL(file);
+    });
+
+    e.target.value = '';
+  };
+
+  const handleRemoveImage = (index: number) => {
+    setFormData((prev) => ({
+      ...prev,
+      images: prev.images.filter((_, i) => i !== index),
+    }));
+  };
+
+  const handleSetCoverImage = (index: number) => {
+    if (index === 0) return;
+    setFormData((prev) => {
+      const next = [...prev.images];
+      const [chosen] = next.splice(index, 1);
+      next.unshift(chosen);
+      return { ...prev, images: next };
+    });
+  };
 
   const handleProjectSelect = (projId: string) => {
     const selected = projects.find(p => p.id === projId);
@@ -209,6 +292,9 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
         bathrooms: formData.bathrooms === '' ? 0 : Number(formData.bathrooms),
         parkingSpots: formData.parkingSpots === '' ? 0 : Number(formData.parkingSpots),
         commissionPct: Number(formData.commissionPct) || 0,
+        isPublic: Boolean(formData.isPublic),
+        featured: Boolean(formData.featured),
+        images: formData.images.slice(0, MAX_PROPERTY_IMAGES),
         features: formData.unitFeature ? formData.unitFeature.split(',').map(s => s.trim()).filter(Boolean) : [],
       };
 
@@ -244,6 +330,116 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
             {errorMsg}
           </div>
         )}
+
+        {/* Visibilidad en Portal Público y Destacado */}
+        <div className="p-2.5 bg-blue-50/70 dark:bg-slate-800/70 rounded-xl border border-blue-100 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3">
+          <label className="flex items-center gap-2 font-bold text-slate-800 dark:text-slate-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={formData.isPublic}
+              onChange={(e) => setFormData({ ...formData, isPublic: e.target.checked })}
+              className="w-4 h-4 rounded text-[#1154FF] cursor-pointer"
+            />
+            <Globe className="w-3.5 h-3.5 text-[#1154FF]" />
+            <span>Activa / Visible en Portal Público</span>
+          </label>
+
+          <label className="flex items-center gap-1.5 font-bold text-amber-700 dark:text-amber-400 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={formData.featured}
+              onChange={(e) => setFormData({ ...formData, featured: e.target.checked })}
+              className="w-4 h-4 rounded text-amber-500 cursor-pointer"
+            />
+            <Star className="w-3.5 h-3.5" />
+            <span>Destacada en Portada</span>
+          </label>
+        </div>
+
+        {/* Galería de Imágenes (Máximo 4 imágenes) */}
+        <div className="p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/80 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                <ImageIcon className="w-3.5 h-3.5 text-[#1154FF]" />
+                <span>Fotografías de la Propiedad ({formData.images.length} / {MAX_PROPERTY_IMAGES})</span>
+              </span>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                {formData.isPublic
+                  ? 'Estas imágenes se mostrarán en el portal público (máx. 4 fotos).'
+                  : 'Oculta en el portal público: activa "Visible en Portal Público" para publicarlas.'}
+              </p>
+            </div>
+
+            <div>
+              <input
+                ref={imageInputRef}
+                type="file"
+                multiple
+                accept="image/png, image/jpeg, image/webp"
+                onChange={handleImageUpload}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={formData.images.length >= MAX_PROPERTY_IMAGES}
+                onClick={() => imageInputRef.current?.click()}
+                className="px-3 py-1.5 rounded-xl bg-[#1154FF] hover:bg-[#0c43cc] disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold text-[11px] flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>{formData.images.length >= MAX_PROPERTY_IMAGES ? 'Límite 4/4' : 'Subir Fotos'}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {formData.images.map((imgUrl, idx) => (
+              <div
+                key={idx}
+                className="relative aspect-[4/3] rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-900 group"
+              >
+                <img src={imgUrl} alt={`Foto ${idx + 1}`} className="w-full h-full object-cover" />
+                {idx === 0 && (
+                  <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-[#1154FF] text-white text-[9px] font-bold">
+                    Portada
+                  </span>
+                )}
+                <div className="absolute top-1 right-1 flex items-center gap-1 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                  {idx !== 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleSetCoverImage(idx)}
+                      className="p-1 rounded-md bg-black/70 hover:bg-amber-500 text-white cursor-pointer"
+                      title="Establecer como portada"
+                    >
+                      <Star className="w-3 h-3" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveImage(idx)}
+                    className="p-1 rounded-md bg-black/70 hover:bg-rose-600 text-white cursor-pointer"
+                    title="Eliminar foto"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+            ))}
+
+            {Array.from({ length: Math.max(0, MAX_PROPERTY_IMAGES - formData.images.length) }).map((_, emptyIdx) => (
+              <button
+                key={`empty-${emptyIdx}`}
+                type="button"
+                onClick={() => imageInputRef.current?.click()}
+                className="aspect-[4/3] rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-[#1154FF] flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-[#1154FF] transition-colors cursor-pointer"
+              >
+                <Upload className="w-4 h-4" />
+                <span className="text-[10px] font-medium">Foto {formData.images.length + emptyIdx + 1}</span>
+              </button>
+            ))}
+          </div>
+        </div>
         
         {/* Selector de Proyecto Perteneciente + Línea de Negocio */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
