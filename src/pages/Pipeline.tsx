@@ -3,6 +3,7 @@ import { useCRM } from '../context/CRMContext';
 import { KanbanBoard } from '../components/pipeline/KanbanBoard';
 import { DealCard, getDealTemperatureBucket } from '../components/pipeline/DealCard';
 import { DealModal } from '../components/pipeline/DealModal';
+import { LeadModal } from '../components/contacts/LeadModal';
 import { Deal, DealStage } from '../types';
 import { Badge } from '../components/common/Badge';
 import { evaluateScoreCriteria } from '../lib/leadScoring';
@@ -15,6 +16,7 @@ import {
   Search,
   SlidersHorizontal,
   Check,
+  Target,
 } from 'lucide-react';
 
 interface PipelinePageProps {
@@ -45,6 +47,7 @@ export const PipelinePage: React.FC<PipelinePageProps> = () => {
 
   const [dealToEdit, setDealToEdit] = useState<Deal | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isLeadModalOpen, setIsLeadModalOpen] = useState(false);
   const [selectedInitialStage, setSelectedInitialStage] = useState<DealStage>('nuevo_prospecto');
 
   const stagesMenuRef = useRef<HTMLDivElement>(null);
@@ -293,6 +296,17 @@ export const PipelinePage: React.FC<PipelinePageProps> = () => {
           </button>
         </div>
 
+        {/* Botón Nuevo Lead */}
+        <button
+          type="button"
+          onClick={() => setIsLeadModalOpen(true)}
+          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+          title="Registrar nuevo Lead comercial e ingresarlo al Pipeline"
+        >
+          <Target className="w-3.5 h-3.5" />
+          <span>Nuevo Lead</span>
+        </button>
+
         {/* Botón Nueva Oportunidad */}
         <button
           type="button"
@@ -300,7 +314,7 @@ export const PipelinePage: React.FC<PipelinePageProps> = () => {
           className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#1154FF] hover:bg-[#0c43cc] text-white text-xs font-semibold transition-colors cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>Nueva</span>
+          <span>Oportunidad</span>
         </button>
       </div>
 
@@ -397,6 +411,12 @@ export const PipelinePage: React.FC<PipelinePageProps> = () => {
           setDealToEdit(null);
         }}
         dealToEdit={dealToEdit}
+        initialStage={selectedInitialStage}
+      />
+
+      <LeadModal
+        isOpen={isLeadModalOpen}
+        onClose={() => setIsLeadModalOpen(false)}
         initialStage={selectedInitialStage}
       />
     </div>

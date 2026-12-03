@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useCRM } from '../context/CRMContext';
 import { Project, Property } from '../types';
 import { LandingHeader } from '../components/landing/LandingHeader';
@@ -51,6 +51,18 @@ export const PublicCatalogPage: React.FC = () => {
 
     return [...publicProjects, ...publicIndependentProps];
   }, [projects, properties]);
+
+  // Deep Link: abrir automáticamente un inmueble si la URL incluye ?id=...
+  useEffect(() => {
+    if (propertyList.length === 0) return;
+    const hashQuery = window.location.hash.includes('?') ? window.location.hash.split('?')[1] : '';
+    const params = new URLSearchParams(hashQuery || window.location.search);
+    const targetId = params.get('id');
+    if (targetId) {
+      const found = propertyList.find((p: any) => p.id === targetId);
+      if (found) setSelectedProperty(found);
+    }
+  }, [propertyList]);
 
   // Lista de zonas disponibles
   const availableZones = useMemo(() => {

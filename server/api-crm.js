@@ -1398,17 +1398,17 @@ router.get('/api/crm/contracts', async (_req, res) => {
 
 router.post('/api/crm/contracts', async (req, res) => {
   try {
-    const { code, type, amount, currency, unit, propertyId, client, contactId,
+    const { code, type, amount, currency, unit, propertyId, client, clientId, contactId,
       agentId, createdDate, status, notes, clientDniRuc, clientAddress,
       clientPhone, clientMaritalStatus, spouseName, spouseDni } = req.body;
 
     const id = `contr-${Date.now()}`;
     await query(`
-      INSERT INTO contracts (id, code, type, amount, currency, unit, property_id, client,
+      INSERT INTO contracts (id, code, type, amount, currency, unit, property_id, client, client_id,
         contact_id, agent_id, created_date, status, notes, client_dni_ruc, client_address,
         client_phone, client_marital_status, spouse_name, spouse_dni)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
-    `, [id, code, type, amount, currency || 'USD', unit, propertyId, client,
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+    `, [id, code, type, amount, currency || 'USD', unit, propertyId, client, clientId || null,
       contactId, agentId, createdDate, status || 'Borrador', notes, clientDniRuc,
       clientAddress, clientPhone, clientMaritalStatus, spouseName, spouseDni]);
 
@@ -2598,11 +2598,7 @@ router.put('/api/crm/payment-schedules/:id/pay', async (req, res) => {
   }
 });
 
-// ══════════════════════════════════════════════════
-// ARM — LIQUIDACIÓN DE COMISIONES (CORRETAJE Y DESARROLLADORES)
-// ══════════════════════════════════════════════════
-
-router.get('/api/crm/commissions', async (req, res) => {
+router.get('/api/crm/commission-settlements', async (req, res) => {
   try {
     const conditions = [];
     const params = [];
@@ -2634,7 +2630,7 @@ router.get('/api/crm/commissions', async (req, res) => {
   }
 });
 
-router.post('/api/crm/commissions', async (req, res) => {
+router.post('/api/crm/commission-settlements', async (req, res) => {
   try {
     const {
       contractId = null,
@@ -2694,7 +2690,7 @@ router.post('/api/crm/commissions', async (req, res) => {
   }
 });
 
-router.put('/api/crm/commissions/:id/status', requireRole(...MANAGER_ROLES), async (req, res) => {
+router.put('/api/crm/commission-settlements/:id/status', requireRole(...MANAGER_ROLES), async (req, res) => {
   try {
     const { status, recordExpense = false } = req.body || {};
     if (!['pendiente', 'aprobada', 'pagada'].includes(status)) {

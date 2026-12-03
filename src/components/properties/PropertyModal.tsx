@@ -91,6 +91,9 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
     bedrooms: '' as string | number,
     bathrooms: '' as string | number,
     parkingSpots: '' as string | number,
+    address: '',
+    zone: '',
+    city: 'Arequipa',
     status: 'disponible' as PropertyStatus,
     agentId: '',
     commissionPct: 4.0,
@@ -126,6 +129,9 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
         bedrooms: propertyToEdit.bedrooms || '',
         bathrooms: propertyToEdit.bathrooms || '',
         parkingSpots: propertyToEdit.parkingSpots || '',
+        address: propertyToEdit.address || '',
+        zone: propertyToEdit.zone || '',
+        city: propertyToEdit.city || 'Arequipa',
         status: propertyToEdit.status || 'disponible',
         agentId: propertyToEdit.agentId || '',
         commissionPct: propertyToEdit.commissionPct ?? 4.0,
@@ -159,6 +165,9 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
         bedrooms: '',
         bathrooms: '',
         parkingSpots: '',
+        address: '',
+        zone: '',
+        city: 'Arequipa',
         status: 'disponible',
         agentId: '',
         commissionPct: defaultProj?.commissionPct ?? 4.0,
@@ -478,6 +487,49 @@ export const PropertyModal: React.FC<PropertyModalProps> = ({
             </select>
           </div>
         </div>
+
+        {/* Ubicación directa (solo cuando es Propiedad Independiente) */}
+        {!formData.projectId && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/80">
+            <div>
+              <label className="block text-[10.5px] font-semibold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
+                <MapPin className="w-3 h-3 text-rose-500" />
+                <span>Dirección</span>
+              </label>
+              <input
+                type="text"
+                value={formData.address}
+                onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                placeholder="Av. / Calle / Urb."
+                className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none focus:border-[#1154FF]"
+              />
+            </div>
+            <div>
+              <label className="block text-[10.5px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Distrito / Zona
+              </label>
+              <input
+                type="text"
+                value={formData.zone}
+                onChange={(e) => setFormData({ ...formData, zone: e.target.value })}
+                placeholder="Ej. Cayma, Yanahuara, Cerro Colorado"
+                className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none focus:border-[#1154FF]"
+              />
+            </div>
+            <div>
+              <label className="block text-[10.5px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Ciudad
+              </label>
+              <input
+                type="text"
+                value={formData.city}
+                onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                placeholder="Arequipa"
+                className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none focus:border-[#1154FF]"
+              />
+            </div>
+          </div>
+        )}
 
         {/* Código y Nombre/Identificador */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

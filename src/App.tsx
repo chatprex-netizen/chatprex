@@ -1,25 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { Layout } from './components/layout/Layout';
-import { DashboardPage } from './pages/Dashboard';
-import { PropertiesPage } from './pages/Properties';
-import { PipelinePage } from './pages/Pipeline';
-import { TasksPage } from './pages/TasksPage';
-import { MessagesPage } from './pages/Messages';
-import { ContactsPage } from './pages/Contacts';
-import { CalendarPage } from './pages/CalendarPage';
-import { ContractsPage } from './pages/ContractsPage';
-import { AICopilotPage } from './pages/AICopilotPage';
-import { AIAssistantsPage } from './pages/AIAssistantsPage';
-import { CampaignsPage } from './pages/CampaignsPage';
-import { FinancesPage } from './pages/FinancesPage';
-import { AdministrationPage } from './pages/AdministrationPage';
-import { WhatsAppConfigPage } from './pages/WhatsAppConfigPage';
-import { MessengerConfigPage } from './pages/MessengerConfigPage';
-import { InstagramConfigPage } from './pages/InstagramConfigPage';
-import { HubspotConfigPage } from './pages/HubspotConfigPage';
-import { PrivacyPolicyPage } from './pages/PrivacyPolicyPage';
-import { TermsOfServicePage } from './pages/TermsOfServicePage';
-import { DataDeletionPage } from './pages/DataDeletionPage';
 import { PublicLandingPage } from './pages/PublicLandingPage';
 import { PublicCatalogPage } from './pages/PublicCatalogPage';
 import { PropertyModal } from './components/properties/PropertyModal';
@@ -31,6 +11,35 @@ import { ToastContainer } from './components/common/ToastContainer';
 import { useCRM } from './context/CRMContext';
 import { LoginPage } from './pages/LoginPage';
 import { Page, Appointment } from './types';
+
+// Code-Splitting: páginas pesadas del CRM se cargan bajo demanda para que el Portal Público vuele en móvil
+const DashboardPage = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.DashboardPage })));
+const PropertiesPage = lazy(() => import('./pages/Properties').then((m) => ({ default: m.PropertiesPage })));
+const PipelinePage = lazy(() => import('./pages/Pipeline').then((m) => ({ default: m.PipelinePage })));
+const TasksPage = lazy(() => import('./pages/TasksPage').then((m) => ({ default: m.TasksPage })));
+const MessagesPage = lazy(() => import('./pages/Messages').then((m) => ({ default: m.MessagesPage })));
+const ContactsPage = lazy(() => import('./pages/Contacts').then((m) => ({ default: m.ContactsPage })));
+const ClientsPanel = lazy(() => import('./components/finances/ClientsPanel').then((m) => ({ default: m.ClientsPanel })));
+const CalendarPage = lazy(() => import('./pages/CalendarPage').then((m) => ({ default: m.CalendarPage })));
+const ContractsPage = lazy(() => import('./pages/ContractsPage').then((m) => ({ default: m.ContractsPage })));
+const AICopilotPage = lazy(() => import('./pages/AICopilotPage').then((m) => ({ default: m.AICopilotPage })));
+const AIAssistantsPage = lazy(() => import('./pages/AIAssistantsPage').then((m) => ({ default: m.AIAssistantsPage })));
+const CampaignsPage = lazy(() => import('./pages/CampaignsPage').then((m) => ({ default: m.CampaignsPage })));
+const FinancesPage = lazy(() => import('./pages/FinancesPage').then((m) => ({ default: m.FinancesPage })));
+const AdministrationPage = lazy(() => import('./pages/AdministrationPage').then((m) => ({ default: m.AdministrationPage })));
+const WhatsAppConfigPage = lazy(() => import('./pages/WhatsAppConfigPage').then((m) => ({ default: m.WhatsAppConfigPage })));
+const MessengerConfigPage = lazy(() => import('./pages/MessengerConfigPage').then((m) => ({ default: m.MessengerConfigPage })));
+const InstagramConfigPage = lazy(() => import('./pages/InstagramConfigPage').then((m) => ({ default: m.InstagramConfigPage })));
+const HubspotConfigPage = lazy(() => import('./pages/HubspotConfigPage').then((m) => ({ default: m.HubspotConfigPage })));
+const PrivacyPolicyPage = lazy(() => import('./pages/PrivacyPolicyPage').then((m) => ({ default: m.PrivacyPolicyPage })));
+const TermsOfServicePage = lazy(() => import('./pages/TermsOfServicePage').then((m) => ({ default: m.TermsOfServicePage })));
+const DataDeletionPage = lazy(() => import('./pages/DataDeletionPage').then((m) => ({ default: m.DataDeletionPage })));
+
+const PageLoader = () => (
+  <div className="min-h-[320px] flex items-center justify-center">
+    <div className="w-8 h-8 border-3 border-blue-500/20 border-t-[#004aad] rounded-full animate-spin" />
+  </div>
+);
 
 const PAGE_ALIASES: Record<string, Page> = {
   inicio: 'dashboard',
@@ -44,7 +53,8 @@ const PAGE_ALIASES: Record<string, Page> = {
   mensajes: 'messages',
   chats: 'messages',
   contactos: 'contacts',
-  clientes: 'contacts',
+  clientes: 'clients',
+  compradores: 'clients',
   agenda: 'calendar',
   citas: 'calendar',
   contratos: 'contracts',
@@ -99,6 +109,7 @@ const VALID_PAGES: Page[] = [
   'tasks',
   'messages',
   'contacts',
+  'clients',
   'calendar',
   'contracts',
   'ai-copilot',
@@ -229,15 +240,27 @@ export const App: React.FC = () => {
   }
 
   if (currentPage === 'privacy') {
-    return <PrivacyPolicyPage />;
+    return (
+      <Suspense fallback={<PageLoader />}>
+        <PrivacyPolicyPage />
+      </Suspense>
+    );
   }
 
   if (currentPage === 'terms') {
-    return <TermsOfServicePage />;
+    return (
+      <Suspense fallback={<PageLoader />}>
+        <TermsOfServicePage />
+      </Suspense>
+    );
   }
 
   if (currentPage === 'data-deletion') {
-    return <DataDeletionPage />;
+    return (
+      <Suspense fallback={<PageLoader />}>
+        <DataDeletionPage />
+      </Suspense>
+    );
   }
 
   if (isLoading) {
@@ -287,6 +310,20 @@ export const App: React.FC = () => {
             onOpenNewContactModal={() => setIsContactModalOpen(true)}
             onNavigateToChat={() => navigate('messages')}
           />
+        );
+      case 'clients':
+        return (
+          <div className="space-y-4 animate-fade-in">
+            <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-card">
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                Clientes Compradores & Titulares
+              </h2>
+              <p className="text-[11px] text-slate-400">
+                Expediente legal de titulares y cónyuges vinculados a contratos, separaciones y cobranzas (separados de Leads).
+              </p>
+            </div>
+            <ClientsPanel />
+          </div>
         );
       case 'calendar':
         return (
@@ -352,7 +389,9 @@ export const App: React.FC = () => {
       }}
       onOpenNewTaskModal={() => setIsTaskModalOpen(true)}
     >
-      {renderPage()}
+      <Suspense fallback={<PageLoader />}>
+        {renderPage()}
+      </Suspense>
 
       {/* Global Quick Action Modals */}
       <PropertyModal

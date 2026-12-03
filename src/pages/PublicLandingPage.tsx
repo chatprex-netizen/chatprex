@@ -46,6 +46,18 @@ export const PublicLandingPage: React.FC = () => {
     return [...publicProjects, ...publicIndependentProps];
   }, [projects, properties]);
 
+  // Deep Link: abrir ficha directa si la URL incluye ?id=...
+  React.useEffect(() => {
+    if (propertyList.length === 0) return;
+    const hashQuery = window.location.hash.includes('?') ? window.location.hash.split('?')[1] : '';
+    const params = new URLSearchParams(hashQuery || window.location.search);
+    const targetId = params.get('id');
+    if (targetId) {
+      const found = propertyList.find((p: any) => p.id === targetId);
+      if (found) setSelectedProperty(found);
+    }
+  }, [propertyList]);
+
   // Lista de zonas disponibles
   const availableZones = useMemo(() => {
     const zones = new Set<string>();

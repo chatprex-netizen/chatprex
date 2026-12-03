@@ -45,7 +45,7 @@ export const CommissionsPanel: React.FC = () => {
     setLoading(true);
     try {
       const [commData, cliData] = await Promise.all([
-        apiClient.get<CommissionRow[]>('/commissions'),
+        apiClient.get<CommissionRow[]>('/commission-settlements'),
         apiClient.get<ClientRecord[]>('/clients'),
       ]);
       setRows(Array.isArray(commData) ? commData : []);
@@ -70,7 +70,7 @@ export const CommissionsPanel: React.FC = () => {
     setSaving(true);
     try {
       const agentObj = agents.find((a) => a.id === form.agentId);
-      await apiClient.post('/commissions', {
+      await apiClient.post('/commission-settlements', {
         ...form,
         agentName: agentObj?.name || 'Asesor',
         saleAmount: Number(form.saleAmount) || 0,
@@ -89,7 +89,7 @@ export const CommissionsPanel: React.FC = () => {
 
   const handleStatusChange = async (id: string, status: 'aprobada' | 'pagada') => {
     try {
-      await apiClient.put(`/commissions/${id}/status`, {
+      await apiClient.put(`/commission-settlements/${id}/status`, {
         status,
         recordExpense: status === 'pagada',
       });

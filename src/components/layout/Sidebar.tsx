@@ -4,6 +4,7 @@ import {
   KanbanSquare, 
   Home, 
   Users2, 
+  UserCheck,
   CalendarDays, 
   FileText, 
   CheckSquare, 
@@ -94,7 +95,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           badge: totalUnreadMessages > 0 ? totalUnreadMessages : undefined 
         },
         { id: 'pipeline', label: 'Pipeline', icon: KanbanSquare },
-        { id: 'contacts', label: 'Contactos', icon: Users2 },
+        { id: 'contacts', label: 'Leads / Contactos', icon: Users2 },
+        { id: 'clients', label: 'Clientes', icon: UserCheck },
         { 
           id: 'tasks', 
           label: 'Tareas', 

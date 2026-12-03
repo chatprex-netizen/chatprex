@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useCRM } from '../context/CRMContext';
-import { Contact, LeadTemperature } from '../types';
+import { Contact, LeadTemperature, DIRECTORY_CONTACT_TYPES } from '../types';
 import { ContactModal } from '../components/contacts/ContactModal';
+import { LeadModal } from '../components/contacts/LeadModal';
 import { LeadFollowUpModal } from '../components/contacts/LeadFollowUpModal';
 import { Badge } from '../components/common/Badge';
 import { 
@@ -61,6 +62,7 @@ export const ContactsPage: React.FC<ContactsPageProps> = ({
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
 
   // Filtros
+  const [directoryTab, setDirectoryTab] = useState<'all' | 'leads' | 'directory'>('all');
   const [selectedType, setSelectedType] = useState<string>('all');
   const [selectedChannel, setSelectedChannel] = useState<string>('all');
   const [selectedStatusFollowUp, setSelectedStatusFollowUp] = useState<string>('all');
@@ -71,6 +73,7 @@ export const ContactsPage: React.FC<ContactsPageProps> = ({
   // Modales
   const [contactToEdit, setContactToEdit] = useState<Contact | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isLeadModalOpen, setIsLeadModalOpen] = useState(false);
 
   const [contactForFollowUp, setContactForFollowUp] = useState<Contact | null>(null);
   const [isFollowUpModalOpen, setIsFollowUpModalOpen] = useState(false);
@@ -106,10 +109,16 @@ export const ContactsPage: React.FC<ContactsPageProps> = ({
   // Paginación delegada
   const totalPages = Math.ceil(contactsTotal / limit);
 
+  const leadsCount = contacts.filter((c) => !DIRECTORY_CONTACT_TYPES.includes(c.type)).length;
+  const directoryCount = contacts.filter((c) => DIRECTORY_CONTACT_TYPES.includes(c.type)).length;
+
   // Filtrado y ordenamiento local
   const filteredContacts = contacts
     .filter((c) => {
       const matchesSearch = true; // Ya lo maneja la API
+      const isDir = DIRECTORY_CONTACT_TYPES.includes(c.type);
+      if (directoryTab === 'leads' && isDir) return false;
+      if (directoryTab === 'directory' && !isDir) return false;
 
       const matchesType = selectedType === 'all' || c.type === selectedType;
       const matchesChannel = selectedChannel === 'all' || c.channel === selectedChannel;
@@ -217,8 +226,28 @@ export const ContactsPage: React.FC<ContactsPageProps> = ({
               <span>Directorio de contactos</span>
             </h2>
             <p className="text-[11px] text-slate-400 font-normal">
-              {filteredContacts.length} de {contacts.length} clientes · Orden alfabético (A-Z)
+              {filteredContacts.length} de {contacts.length} contactos · Leads comerciales, socios y proveedores
             </p>
+            <div className="flex gap-3 mt-2">
+              {[
+                { id: 'all', label: `Todos (${contacts.length})` },
+                { id: 'leads', label: `Leads Comerciales (${leadsCount})` },
+                { id: 'directory', label: `Socios y Proveedores (${directoryCount})` },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setDirectoryTab(t.id as any)}
+                  className={`text-[11px] font-semibold pb-1 border-b-2 transition-colors cursor-pointer ${
+                    directoryTab === t.id
+                      ? 'border-[#004aad] text-[#004aad]'
+                      : 'border-transparent text-slate-400 hover:text-slate-600'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -279,12 +308,22 @@ export const ContactsPage: React.FC<ContactsPageProps> = ({
             </div>
 
             <button
+              onClick={() => setIsLeadModalOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium shadow-xs transition-all active:scale-95 shrink-0 cursor-pointer"
+              title="Registrar un Lead comercial (entra directo al Pipeline)"
+            >
+              <Target className="w-3.5 h-3.5" />
+              <span>Nuevo Lead</span>
+            </button>
+
+            <button
               onClick={onOpenNewContactModal}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#004aad] hover:bg-[#003b8a] text-white text-xs font-medium shadow-xs transition-all active:scale-95 shrink-0"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#004aad] hover:bg-[#003b8a] text-white text-xs font-medium shadow-xs transition-all active:scale-95 shrink-0 cursor-pointer"
+              title="Registrar un contacto de directorio (socio, proveedor, aliado o lead)"
             >
               <Plus className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Nuevo contacto</span>
-              <span className="sm:hidden">Nuevo</span>
+              <span className="sm:hidden">Contacto</span>
             </button>
           </div>
         </div>
@@ -831,6 +870,11 @@ export const ContactsPage: React.FC<ContactsPageProps> = ({
           setContactToEdit(null);
         }}
         contactToEdit={contactToEdit}
+      />
+
+      <LeadModal
+        isOpen={isLeadModalOpen}
+        onClose={() => setIsLeadModalOpen(false)}
       />
 
       <LeadFollowUpModal

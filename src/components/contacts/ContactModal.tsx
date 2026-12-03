@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Modal } from '../common/Modal';
-import { Contact, ContactType, LeadChannel, DealStage, PropertyType, LeadTemperature } from '../../types';
+import { Contact, ContactType, LeadChannel, DealStage, PropertyType, LeadTemperature, DIRECTORY_CONTACT_TYPES } from '../../types';
 import { useCRM } from '../../context/CRMContext';
 import { Building, MessageSquareText } from 'lucide-react';
 
@@ -37,6 +37,8 @@ export const ContactModal: React.FC<ContactModalProps> = ({
   });
 
   const [displayBudget, setDisplayBudget] = useState<string>('');
+  const [sendToPipeline, setSendToPipeline] = useState<boolean>(true);
+  const isDirectoryContact = DIRECTORY_CONTACT_TYPES.includes(formData.type);
 
   // Consolidar lista única de proyectos disponibles
   const projectOptions = useMemo(() => {
@@ -125,13 +127,14 @@ export const ContactModal: React.FC<ContactModalProps> = ({
 
     const phoneExists = contacts.some(c => c.phone === formData.phone && (!contactToEdit || c.id !== contactToEdit.id));
     if (phoneExists && formData.phone.trim()) {
-      alert('Este número de teléfono ya está registrado para otro cliente.');
+      alert('Este número de teléfono ya está registrado para otro contacto.');
       return;
     }
 
     try {
       const payload = {
         ...formData,
+        pipelineStage: isDirectoryContact ? undefined : formData.pipelineStage,
       };
 
       if (contactToEdit) {
@@ -139,7 +142,8 @@ export const ContactModal: React.FC<ContactModalProps> = ({
         addNotification('Contacto Actualizado', `Se guardaron los cambios de "${formData.name}".`, 'success');
       } else {
         const contact = await addContact(payload as any);
-        if (contact && contact.id) {
+        // Solo los Leads comerciales (nunca socios/proveedores/desarrolladores/aliados) ingresan al Pipeline
+        if (contact && contact.id && !isDirectoryContact && sendToPipeline) {
           await addDeal({
             title: formData.name || 'Nuevo Prospecto',
             leadId: contact.id,
@@ -154,7 +158,13 @@ export const ContactModal: React.FC<ContactModalProps> = ({
             notes: formData.notes || ''
           });
         }
-        addNotification('Contacto Registrado', `El contacto "${formData.name}" fue creado con éxito.`, 'success');
+        addNotification(
+          'Contacto Registrado',
+          isDirectoryContact
+            ? `"${formData.name}" fue registrado en el directorio de Contactos (sin ingresar al Pipeline).`
+            : `"${formData.name}" fue creado con éxito.`,
+          'success'
+        );
       }
       onClose();
     } catch (err: any) {
@@ -166,8 +176,8 @@ export const ContactModal: React.FC<ContactModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={contactToEdit ? 'Editar Contacto / Prospecto' : 'Nuevo Cliente / Prospecto'}
-      subtitle="Datos del cliente, requerimientos inmobiliarios y notas de conversación"
+      title={contactToEdit ? 'Editar Contacto' : 'Nuevo Contacto (Directorio)'}
+      subtitle="Registra leads comerciales o contactos del negocio (socios, proveedores, desarrolladores, aliados)"
       maxWidth="lg"
     >
       <form onSubmit={handleSubmit} className="space-y-2.5">
@@ -224,15 +234,42 @@ export const ContactModal: React.FC<ContactModalProps> = ({
             <select
               value={formData.type}
               onChange={(e) => setFormData({ ...formData, type: e.target.value as ContactType })}
-              className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:border-[#004aad] outline-none text-slate-900 dark:text-slate-100 capitalize"
+              className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:border-[#004aad] outline-none text-slate-900 dark:text-slate-100"
             >
-              <option value="comprador">Comprador</option>
-              <option value="inversionista">Inversionista</option>
-              <option value="propietario">Propietario</option>
-              <option value="inquilino">Inquilino</option>
+              <optgroup label="Leads Comerciales (Embudo / Pipeline)">
+                <option value="comprador">Lead — Comprador</option>
+                <option value="inversionista">Lead — Inversionista</option>
+                <option value="inquilino">Lead — Inquilino</option>
+                <option value="propietario">Lead — Propietario (Captación)</option>
+              </optgroup>
+              <optgroup label="Directorio / Relaciones (No entran al Pipeline)">
+                <option value="socio">Socio</option>
+                <option value="proveedor">Proveedor</option>
+                <option value="desarrollador">Desarrollador Inmobiliario</option>
+                <option value="aliado">Aliado / Notario / Banco</option>
+              </optgroup>
             </select>
           </div>
         </div>
+
+        {/* Aviso o Toggle de Pipeline según tipo de contacto */}
+        {!contactToEdit && (
+          isDirectoryContact ? (
+            <div className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] text-slate-600 dark:text-slate-300">
+              Este contacto se guardará en el <strong>Directorio (Socios y Proveedores)</strong> y <strong>no</strong> creará una oportunidad en el Pipeline.
+            </div>
+          ) : (
+            <label className="flex items-center gap-2 px-3 py-2 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/50 text-[11px] font-semibold text-[#004aad] dark:text-[#38BDF8] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={sendToPipeline}
+                onChange={(e) => setSendToPipeline(e.target.checked)}
+                className="w-3.5 h-3.5 rounded text-[#004aad]"
+              />
+              <span>Crear oportunidad comercial automáticamente en el Pipeline</span>
+            </label>
+          )
+        )}
 
         {/* 2. Canal y Etapa */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

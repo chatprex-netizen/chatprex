@@ -4,6 +4,7 @@ import { Contract } from '../types';
 import { Badge } from '../components/common/Badge';
 import { ContractModal } from '../components/contracts/ContractModal';
 import { ContractDetailModal } from '../components/contracts/ContractDetailModal';
+import { generateContractLegalPDF } from '../lib/pdfGenerator';
 import { 
   Plus, 
   Search, 
@@ -339,13 +340,23 @@ export const ContractsPage: React.FC<ContractsPageProps> = () => {
 
                   {/* Actions & Manage Button */}
                   <div className="space-y-1 pt-2 border-t border-slate-100 dark:border-slate-800">
-                    <button
-                      onClick={() => handleView(contract)}
-                      className="w-full py-1 px-2 rounded-md bg-slate-50 dark:bg-slate-800 hover:bg-blue-50 hover:text-[#004aad] text-slate-600 dark:text-slate-300 text-[10px] font-medium transition-all flex items-center justify-center gap-1"
-                    >
-                      <FileText className="w-3 h-3 text-[#004aad]" />
-                      <span>Gestionar Contrato</span>
-                    </button>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        onClick={() => handleView(contract)}
+                        className="py-1 px-2 rounded-md bg-slate-50 dark:bg-slate-800 hover:bg-blue-50 hover:text-[#004aad] text-slate-600 dark:text-slate-300 text-[10px] font-medium transition-all flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Eye className="w-3 h-3 text-[#004aad]" />
+                        <span>Gestionar</span>
+                      </button>
+                      <button
+                        onClick={() => generateContractLegalPDF(contract)}
+                        className="py-1 px-2 rounded-md bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 text-[#004aad] dark:text-[#38BDF8] text-[10px] font-semibold transition-all flex items-center justify-center gap-1 cursor-pointer"
+                        title="Generar Contrato / Minuta PDF con datos de Titular y Cónyuge"
+                      >
+                        <FileText className="w-3 h-3" />
+                        <span>Contrato PDF</span>
+                      </button>
+                    </div>
 
                     <div className="flex items-center justify-between pt-0.5">
                       <span className="text-[10px] text-slate-400 truncate max-w-[100px]">

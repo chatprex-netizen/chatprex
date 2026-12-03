@@ -5,6 +5,7 @@ export type Page =
   | 'tasks'
   | 'messages'
   | 'contacts'
+  | 'clients'
   | 'calendar'
   | 'contracts'
   | 'ai-copilot'
@@ -168,7 +169,29 @@ export interface Deal {
   createdAt: string;
 }
 
-export type ContactType = 'comprador' | 'propietario' | 'inversionista' | 'inquilino';
+export type ContactType =
+  | 'comprador'
+  | 'propietario'
+  | 'inversionista'
+  | 'inquilino'
+  | 'socio'
+  | 'proveedor'
+  | 'desarrollador'
+  | 'aliado';
+
+export const DIRECTORY_CONTACT_TYPES: ContactType[] = [
+  'socio',
+  'proveedor',
+  'desarrollador',
+  'aliado',
+];
+
+export const LEAD_CONTACT_TYPES: ContactType[] = [
+  'comprador',
+  'inversionista',
+  'inquilino',
+  'propietario',
+];
 export type LeadChannel = string;
 
 export interface LeadChannelConfig {

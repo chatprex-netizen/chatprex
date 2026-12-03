@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Modal } from '../common/Modal';
-import { Deal, DealStage } from '../../types';
+import { Deal, DealStage, DIRECTORY_CONTACT_TYPES } from '../../types';
 import { useCRM } from '../../context/CRMContext';
+import { apiClient } from '../../lib/api-client';
+import { UserCheck } from 'lucide-react';
 
 interface DealModalProps {
   isOpen: boolean;
@@ -17,6 +19,35 @@ export const DealModal: React.FC<DealModalProps> = ({
   initialStage = 'nuevo_prospecto',
 }) => {
   const { addDeal, updateDeal, addNotification, contacts, properties, pipelineStages, currentAgent } = useCRM();
+  const commercialLeads = contacts.filter((c) => !DIRECTORY_CONTACT_TYPES.includes(c.type));
+  const [promotingClient, setPromotingClient] = useState(false);
+
+  const handlePromoteToClient = async () => {
+    const lead = contacts.find((c) => c.id === formData.leadId);
+    if (!lead) return;
+    setPromotingClient(true);
+    try {
+      await apiClient.post('/clients', {
+        leadId: lead.id,
+        fullName: lead.name,
+        phone: lead.phone || '',
+        email: lead.email || '',
+        documentType: 'DNI',
+        documentNumber: '',
+        maritalStatus: 'soltero',
+        notes: `Promovido desde Pipeline (${formData.title})`,
+      });
+      addNotification(
+        'Cliente Comprador Registrado',
+        `"${lead.name}" fue promovido al módulo Clientes. Completa su DNI y cónyuge en Clientes para emitir contratos.`,
+        'success'
+      );
+    } catch (err: any) {
+      addNotification('Error al promover', err?.message || 'No se pudo crear el cliente.', 'error');
+    } finally {
+      setPromotingClient(false);
+    }
+  };
 
   const [formData, setFormData] = useState({
     title: '',
@@ -53,7 +84,7 @@ export const DealModal: React.FC<DealModalProps> = ({
     } else {
       setFormData({
         title: '',
-        leadId: contacts[0]?.id || '',
+        leadId: commercialLeads[0]?.id || '',
         propertyId: properties[0]?.id || '',
         stage: initialStage,
         value: 250000,
@@ -134,7 +165,7 @@ export const DealModal: React.FC<DealModalProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div>
             <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-0.5">
-              Cliente Asociado *
+              Lead Asociado *
             </label>
             <select
               required
@@ -142,10 +173,10 @@ export const DealModal: React.FC<DealModalProps> = ({
               onChange={(e) => setFormData({ ...formData, leadId: e.target.value })}
               className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 outline-none text-slate-900 dark:text-slate-100"
             >
-              <option value="">-- Seleccionar cliente --</option>
-              {contacts.map((c) => (
+              <option value="">-- Seleccionar lead --</option>
+              {commercialLeads.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name}
+                  {c.name} ({c.type})
                 </option>
               ))}
             </select>
@@ -255,6 +286,24 @@ export const DealModal: React.FC<DealModalProps> = ({
             className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 outline-none text-slate-900 dark:text-slate-100 resize-none leading-relaxed"
           />
         </div>
+
+        {/* Promoción 1-clic de Lead a Cliente Comprador cuando está en Reserva o Ganado */}
+        {(formData.stage === 'reserva' || formData.stage === 'ganado') && formData.leadId && (
+          <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-between gap-2">
+            <div className="text-[11px] text-emerald-800 dark:text-emerald-300">
+              <strong>¿Este lead ya separó o compró?</strong> Promuévelo a <strong>Clientes Compradores</strong> para gestionar su ficha legal, contratos y cobranzas.
+            </div>
+            <button
+              type="button"
+              disabled={promotingClient}
+              onClick={handlePromoteToClient}
+              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50"
+            >
+              <UserCheck className="w-3.5 h-3.5" />
+              <span>{promotingClient ? 'Promoviendo...' : 'Pasar a Cliente'}</span>
+            </button>
+          </div>
+        )}
 
         <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2">
           <button

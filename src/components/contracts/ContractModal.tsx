@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from '../common/Modal';
 import { Contract, ContractType, ContractStatus } from '../../types';
 import { useCRM } from '../../context/CRMContext';
+import { apiClient } from '../../lib/api-client';
+import { ClientRecord } from '../finances/ClientsPanel';
 
 interface ContractModalProps {
   isOpen: boolean;
@@ -17,6 +19,16 @@ export const ContractModal: React.FC<ContractModalProps> = ({
   const { addContract, updateContract, addNotification, contacts, properties, projects } = useCRM();
 
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
+  const [registeredClients, setRegisteredClients] = useState<ClientRecord[]>([]);
+  const [selectedClientId, setSelectedClientId] = useState<string>('');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    apiClient
+      .get<ClientRecord[]>('/clients')
+      .then((res) => setRegisteredClients(Array.isArray(res) ? res : []))
+      .catch(() => {});
+  }, [isOpen]);
 
   const [formData, setFormData] = useState({
     code: `SEP-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
@@ -85,11 +97,12 @@ export const ContractModal: React.FC<ContractModalProps> = ({
     }
 
     try {
+      const payload = { ...formData, clientId: selectedClientId || undefined } as any;
       if (contractToEdit) {
-        await updateContract(contractToEdit.id, formData);
+        await updateContract(contractToEdit.id, payload);
         addNotification('Contrato Actualizado', `Se guardaron los cambios del contrato "${formData.code}".`, 'success');
       } else {
-        await addContract(formData);
+        await addContract(payload);
         addNotification('Contrato Generado', `Se generó el contrato "${formData.code}" con éxito.`, 'success');
       }
       onClose();
@@ -107,6 +120,54 @@ export const ContractModal: React.FC<ContractModalProps> = ({
       maxWidth="lg"
     >
       <form onSubmit={handleSubmit} className="space-y-2.5">
+        {/* Selector de Cliente Comprador (Autocompleta Titular + Cónyuge) */}
+        {registeredClients.length > 0 && (
+          <div className="p-2.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/50">
+            <label className="block text-[10.5px] font-bold text-[#004aad] dark:text-[#38BDF8] mb-1">
+              Vincular Cliente Comprador (Autocompleta Titular, DNI y Cónyuge)
+            </label>
+            <select
+              value={selectedClientId}
+              onChange={(e) => {
+                const cId = e.target.value;
+                setSelectedClientId(cId);
+                const cli = registeredClients.find((x) => x.id === cId);
+                if (cli) {
+                  const maritalLabel =
+                    cli.maritalStatus === 'casado'
+                      ? 'Casado/a'
+                      : cli.maritalStatus === 'conviviente'
+                      ? 'Conviviente'
+                      : cli.maritalStatus === 'divorciado'
+                      ? 'Divorciado/a'
+                      : cli.maritalStatus === 'viudo'
+                      ? 'Viudo/a'
+                      : 'Soltero/a';
+                  setFormData((prev) => ({
+                    ...prev,
+                    client: cli.fullName,
+                    clientDniRuc: cli.documentNumber || prev.clientDniRuc,
+                    clientPhone: cli.phone || prev.clientPhone,
+                    clientAddress: [cli.address, cli.district, cli.city].filter(Boolean).join(', ') || prev.clientAddress,
+                    clientMaritalStatus: maritalLabel,
+                    spouseName: cli.spouseFullName || '',
+                    spouseDni: cli.spouseDocumentNumber || '',
+                  }));
+                }
+              }}
+              className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-900 border border-blue-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-semibold outline-none"
+            >
+              <option value="">-- Seleccionar cliente registrado (opcional) --</option>
+              {registeredClients.map((cli) => (
+                <option key={cli.id} value={cli.id}>
+                  {cli.fullName} ({cli.documentType} {cli.documentNumber || 'S/D'})
+                  {cli.spouseFullName ? ` + Cónyuge: ${cli.spouseFullName}` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div>
             <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-0.5">
