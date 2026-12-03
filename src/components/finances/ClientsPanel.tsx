@@ -5,7 +5,6 @@ import {
   Search,
   Edit2,
   Trash2,
-  X,
   Heart,
   FileText,
   Phone,
@@ -13,6 +12,7 @@ import {
   Loader2,
   UserPlus,
 } from 'lucide-react';
+import { Modal } from '../common/Modal';
 import { apiClient } from '../../lib/api-client';
 import { useCRM } from '../../context/CRMContext';
 
@@ -303,26 +303,14 @@ export const ClientsPanel: React.FC<{ onClientsChanged?: () => void }> = ({ onCl
       )}
 
       {/* Modal de Registro / Edición de Cliente Comprador */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-sm animate-fade-in">
-          <div className="w-full max-w-2xl bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
-            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-900">
-              <div className="flex items-center gap-2">
-                <UserCheck className="w-4 h-4 text-[#004aad]" />
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  {editingId ? 'Editar Ficha de Cliente Titular' : 'Nuevo Cliente Comprador / Titular'}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-4 flex-1">
+      <Modal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title={editingId ? 'Editar Cliente Comprador' : 'Nuevo Cliente Comprador / Titular'}
+        subtitle="Ficha legal del titular y cónyuge vinculada a contratos, reservas y cobranzas"
+        maxWidth="2xl"
+      >
+        <form onSubmit={handleSubmit} className="space-y-3 text-xs">
               {/* Conversión desde Lead */}
               {!editingId && (
                 <div className="p-3 rounded-xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/50">
@@ -544,27 +532,25 @@ export const ClientsPanel: React.FC<{ onClientsChanged?: () => void }> = ({ onCl
                 </div>
               )}
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-semibold cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-5 py-2 rounded-xl bg-[#004aad] hover:bg-[#003b8a] text-white font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="px-4 py-1.5 rounded-xl bg-[#004aad] hover:bg-[#003b8a] text-white font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>{editingId ? 'Guardar Cambios' : 'Registrar Cliente'}</span>
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
     </div>
   );
 };

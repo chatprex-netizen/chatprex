@@ -1,15 +1,14 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  X,
   Upload,
   Download,
-  FileSpreadsheet,
   CheckCircle2,
   AlertTriangle,
   Building2,
   Loader2,
   Trash2,
 } from 'lucide-react';
+import { Modal } from '../common/Modal';
 import { useCRM } from '../../context/CRMContext';
 import { apiClient } from '../../lib/api-client';
 
@@ -414,33 +413,14 @@ export const BulkImportUnitsModal: React.FC<BulkImportUnitsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-sm animate-fade-in font-sans">
-      <div className="w-full max-w-4xl bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
-        {/* Header */}
-        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-900">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#004aad] dark:text-[#38BDF8]">
-              <FileSpreadsheet className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Carga Masiva de Unidades / Lotes
-              </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Usa la plantilla con campos fijos para importar hasta 500 unidades sin errores.
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Body */}
-        <div className="p-5 overflow-y-auto space-y-4 flex-1 text-xs">
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Carga Masiva de Unidades / Lotes"
+      subtitle="Usa la plantilla con campos fijos para importar hasta 500 unidades sin errores"
+      maxWidth="4xl"
+    >
+      <div className="space-y-3 text-xs font-sans">
           {/* Paso 1: Destino y Modalidad */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70">
             <div>
@@ -677,10 +657,9 @@ export const BulkImportUnitsModal: React.FC<BulkImportUnitsModalProps> = ({
               </div>
             </div>
           )}
-        </div>
 
         {/* Footer */}
-        <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900 flex items-center justify-between gap-3">
+        <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
           <span className="text-[11px] text-slate-500">
             {parsedRows.length > 0 && errorRows.length === 0
               ? `Listo para importar ${validRows.length} unidades en una transacción segura.`
@@ -690,7 +669,7 @@ export const BulkImportUnitsModal: React.FC<BulkImportUnitsModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              className="px-3.5 py-1.5 rounded-xl text-slate-600 dark:text-slate-300 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
             >
               Cancelar
             </button>
@@ -698,7 +677,7 @@ export const BulkImportUnitsModal: React.FC<BulkImportUnitsModalProps> = ({
               type="button"
               onClick={handleConfirmImport}
               disabled={isImporting || validRows.length === 0 || errorRows.length > 0}
-              className="px-4 py-2 rounded-xl bg-[#004aad] hover:bg-[#003b8a] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer"
+              className="px-4 py-1.5 rounded-xl bg-[#004aad] hover:bg-[#003b8a] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               {isImporting ? (
                 <>
@@ -715,6 +694,6 @@ export const BulkImportUnitsModal: React.FC<BulkImportUnitsModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 };

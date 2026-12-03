@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { X, FileText, MessageCircle, Calculator, User, Calendar } from 'lucide-react';
+import { FileText, MessageCircle, Calculator, User, Calendar } from 'lucide-react';
+import { Modal } from '../common/Modal';
 import { Property } from '../../types';
 import { useCRM } from '../../context/CRMContext';
 import { generateProformaPDF } from '../../lib/pdfGenerator';
@@ -144,43 +145,24 @@ export const ProformaModal: React.FC<ProformaModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-sm animate-fade-in font-sans">
-      <div className="w-full max-w-2xl bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
-        {/* Header */}
-        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-900">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#004aad] dark:text-[#38BDF8]">
-              <FileText className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Generar Proforma / Cotización
-              </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                {property.title} {property.projectName ? `· ${property.projectName}` : '· Independiente'}
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Body */}
-        <div className="p-5 overflow-y-auto space-y-4 flex-1 text-xs">
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Generar Proforma / Cotización"
+      subtitle={`${property.title}${property.projectName ? ` · ${property.projectName}` : ' · Propiedad Independiente'}`}
+      maxWidth="xl"
+    >
+      <div className="space-y-3 text-xs font-sans">
           {/* Cliente */}
-          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70 space-y-2.5">
+          <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70 space-y-2">
             <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200">
               <User className="w-3.5 h-3.5 text-[#004aad]" />
               <span>Datos del Cliente</span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div>
-                <label className="block text-[10.5px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                  Seleccionar Contacto CRM
+                <label className="block text-[10.5px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
+                  Contacto CRM
                 </label>
                 <select
                   value={selectedContactId}
@@ -194,9 +176,9 @@ export const ProformaModal: React.FC<ProformaModalProps> = ({
                       setClientEmail(found.email || '');
                     }
                   }}
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none"
+                  className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none focus:border-[#004aad]"
                 >
-                  <option value="">-- Cliente nuevo / libre --</option>
+                  <option value="">-- Cliente libre --</option>
                   {contacts.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} {c.phone ? `(${c.phone})` : ''}
@@ -205,7 +187,7 @@ export const ProformaModal: React.FC<ProformaModalProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block text-[10.5px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                <label className="block text-[10.5px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
                   Nombre Completo
                 </label>
                 <input
@@ -213,11 +195,11 @@ export const ProformaModal: React.FC<ProformaModalProps> = ({
                   value={clientName}
                   onChange={(e) => setClientName(e.target.value)}
                   placeholder="Ej. María Quispe"
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none"
+                  className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none focus:border-[#004aad]"
                 />
               </div>
               <div>
-                <label className="block text-[10.5px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                <label className="block text-[10.5px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
                   WhatsApp / Teléfono
                 </label>
                 <input
@@ -225,14 +207,14 @@ export const ProformaModal: React.FC<ProformaModalProps> = ({
                   value={clientPhone}
                   onChange={(e) => setClientPhone(e.target.value)}
                   placeholder="51987654321"
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none"
+                  className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none focus:border-[#004aad]"
                 />
               </div>
             </div>
           </div>
 
           {/* Condiciones Económicas */}
-          <div className="space-y-3">
+          <div className="space-y-2">
             <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200">
               <Calculator className="w-3.5 h-3.5 text-[#004aad]" />
               <span>Condiciones Económicas y Financiamiento</span>
@@ -257,7 +239,7 @@ export const ProformaModal: React.FC<ProformaModalProps> = ({
                       setTeaPct(0);
                     }
                   }}
-                  className={`py-2 px-3 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                  className={`py-1.5 px-2.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
                     paymentMode === m.id
                       ? 'bg-[#004aad] text-white border-[#004aad]'
                       : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
@@ -268,10 +250,10 @@ export const ProformaModal: React.FC<ProformaModalProps> = ({
               ))}
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
               <div>
-                <label className="block text-[10.5px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                  Descuento (%)
+                <label className="block text-[10.5px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
+                  Dscto (%)
                 </label>
                 <input
                   type="number"
@@ -280,14 +262,14 @@ export const ProformaModal: React.FC<ProformaModalProps> = ({
                   step="0.5"
                   value={discountPct}
                   onChange={(e) => setDiscountPct(parseFloat(e.target.value) || 0)}
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none"
+                  className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none"
                 />
               </div>
 
               {paymentMode !== 'contado' && (
                 <>
                   <div>
-                    <label className="block text-[10.5px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                    <label className="block text-[10.5px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
                       Inicial (%)
                     </label>
                     <input
@@ -296,11 +278,11 @@ export const ProformaModal: React.FC<ProformaModalProps> = ({
                       max={95}
                       value={downPaymentPct}
                       onChange={(e) => setDownPaymentPct(parseFloat(e.target.value) || 0)}
-                      className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none"
+                      className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block text-[10.5px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                    <label className="block text-[10.5px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
                       Plazo (meses)
                     </label>
                     <input
@@ -309,11 +291,11 @@ export const ProformaModal: React.FC<ProformaModalProps> = ({
                       max={300}
                       value={termMonths}
                       onChange={(e) => setTermMonths(parseInt(e.target.value, 10) || 1)}
-                      className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none"
+                      className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block text-[10.5px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                    <label className="block text-[10.5px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
                       TEA (%)
                     </label>
                     <input
@@ -323,15 +305,15 @@ export const ProformaModal: React.FC<ProformaModalProps> = ({
                       step="0.1"
                       value={teaPct}
                       onChange={(e) => setTeaPct(parseFloat(e.target.value) || 0)}
-                      className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none"
+                      className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none"
                     />
                   </div>
                 </>
               )}
 
               <div>
-                <label className="block text-[10.5px] font-semibold text-slate-600 dark:text-slate-400 mb-1 flex items-center gap-1">
-                  <Calendar className="w-3 h-3" /> Validez (días)
+                <label className="block text-[10.5px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5 flex items-center gap-1">
+                  <Calendar className="w-3 h-3" /> Validez (d)
                 </label>
                 <input
                   type="number"
@@ -339,34 +321,34 @@ export const ProformaModal: React.FC<ProformaModalProps> = ({
                   max={60}
                   value={validityDays}
                   onChange={(e) => setValidityDays(parseInt(e.target.value, 10) || 7)}
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none"
+                  className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none"
                 />
               </div>
             </div>
           </div>
 
           {/* Resumen en vivo */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/50">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/50">
             <div>
-              <span className="text-[10px] uppercase font-bold text-slate-500">Precio Final</span>
+              <span className="text-[9.5px] uppercase font-bold text-slate-500">Precio Final</span>
               <div className="text-sm font-extrabold text-[#004aad] dark:text-[#38BDF8] tabular-nums">
                 {currSymbol} {calc.finalPrice.toLocaleString('en-US')}
               </div>
             </div>
             <div>
-              <span className="text-[10px] uppercase font-bold text-slate-500">Cuota Inicial</span>
+              <span className="text-[9.5px] uppercase font-bold text-slate-500">Cuota Inicial</span>
               <div className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
                 {currSymbol} {calc.downPayment.toLocaleString('en-US')}
               </div>
             </div>
             <div>
-              <span className="text-[10px] uppercase font-bold text-slate-500">Saldo a Financiar</span>
+              <span className="text-[9.5px] uppercase font-bold text-slate-500">Saldo</span>
               <div className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
                 {currSymbol} {calc.financed.toLocaleString('en-US')}
               </div>
             </div>
             <div>
-              <span className="text-[10px] uppercase font-bold text-slate-500">Cuota Mensual</span>
+              <span className="text-[9.5px] uppercase font-bold text-slate-500">Cuota Mensual</span>
               <div className="text-sm font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums">
                 {paymentMode === 'contado' ? 'Contado' : `${currSymbol} ${calc.monthly.toLocaleString('en-US')}`}
               </div>
@@ -375,45 +357,44 @@ export const ProformaModal: React.FC<ProformaModalProps> = ({
 
           {/* Observaciones */}
           <div>
-            <label className="block text-[10.5px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
-              Observaciones / Condiciones en la Proforma
+            <label className="block text-[10.5px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
+              Observaciones / Condiciones
             </label>
             <textarea
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none"
+              className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 outline-none resize-none"
             />
           </div>
-        </div>
 
-        {/* Footer */}
-        <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900 flex flex-wrap items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            Cerrar
-          </button>
-          <button
-            type="button"
-            onClick={handleSendWhatsApp}
-            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <MessageCircle className="w-3.5 h-3.5" />
-            <span>Enviar por WhatsApp</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleGeneratePDF}
-            className="px-4 py-2 rounded-xl bg-[#004aad] hover:bg-[#003b8a] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <FileText className="w-3.5 h-3.5" />
-            <span>Descargar / Imprimir PDF</span>
-          </button>
-        </div>
+          {/* Footer */}
+          <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3.5 py-1.5 rounded-xl text-slate-600 dark:text-slate-300 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              Cerrar
+            </button>
+            <button
+              type="button"
+              onClick={handleSendWhatsApp}
+              className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              <span>WhatsApp</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleGeneratePDF}
+              className="px-4 py-1.5 rounded-xl bg-[#004aad] hover:bg-[#003b8a] text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Imprimir / PDF</span>
+            </button>
+          </div>
       </div>
-    </div>
+    </Modal>
   );
 };

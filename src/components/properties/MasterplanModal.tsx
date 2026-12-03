@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Map as MapIcon, Upload, Save, Trash2, Loader2, CheckCircle2 } from 'lucide-react';
+import { Map as MapIcon, Upload, Save, Trash2, Loader2, CheckCircle2 } from 'lucide-react';
+import { Modal } from '../common/Modal';
 import { Project, Property } from '../../types';
 import { apiClient } from '../../lib/api-client';
 import { useCRM } from '../../context/CRMContext';
@@ -135,34 +136,15 @@ export const MasterplanModal: React.FC<MasterplanModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-sm animate-fade-in font-sans">
-      <div className="w-full max-w-5xl bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
-        {/* Header */}
-        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-900">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#004aad] dark:text-[#38BDF8]">
-              <MapIcon className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Plano / Lotizador Interactivo — {project.name}
-              </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Sube el plano del proyecto, selecciona un lote a la derecha y haz clic sobre el plano para ubicar su pin.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Body */}
-        <div className="p-4 flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title={`Plano Interactivo — ${project.name}`}
+      subtitle="Sube el plano, elige un lote a la derecha y haz clic sobre el plano para ubicar su pin"
+      maxWidth="4xl"
+    >
+      <div className="space-y-3 text-xs font-sans">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
           {/* Izquierda: Plano interactivo */}
           <div className="lg:col-span-2 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -286,11 +268,11 @@ export const MasterplanModal: React.FC<MasterplanModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900 flex items-center justify-end gap-2">
+        <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold cursor-pointer"
+            className="px-3.5 py-1.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold cursor-pointer"
           >
             Cancelar
           </button>
@@ -298,13 +280,13 @@ export const MasterplanModal: React.FC<MasterplanModalProps> = ({
             type="button"
             disabled={saving}
             onClick={handleSave}
-            className="px-4 py-2 rounded-xl bg-[#004aad] hover:bg-[#003b8a] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="px-4 py-1.5 rounded-xl bg-[#004aad] hover:bg-[#003b8a] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-            <span>Guardar Plano Interactivo</span>
+            <span>Guardar Plano</span>
           </button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 };

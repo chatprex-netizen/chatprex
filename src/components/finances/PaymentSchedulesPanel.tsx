@@ -5,10 +5,10 @@ import {
   CheckCircle2,
   AlertTriangle,
   MessageCircle,
-  X,
   Loader2,
   Receipt,
 } from 'lucide-react';
+import { Modal } from '../common/Modal';
 import { apiClient } from '../../lib/api-client';
 import { useCRM } from '../../context/CRMContext';
 import { ClientRecord } from './ClientsPanel';
@@ -363,16 +363,14 @@ export const PaymentSchedulesPanel: React.FC = () => {
       )}
 
       {/* Modal Generar Cronograma */}
-      {isGenOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-sm">
-          <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Generar Cronograma de Pagos</h3>
-              <button type="button" onClick={() => setIsGenOpen(false)} className="p-1 text-slate-400 cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={handleGenerate} className="p-5 space-y-3">
+      <Modal
+        isOpen={isGenOpen}
+        onClose={() => setIsGenOpen(false)}
+        title="Generar Cronograma de Pagos"
+        subtitle="Programa cuota inicial y mensualidades vinculadas al cliente titular"
+        maxWidth="lg"
+      >
+        <form onSubmit={handleGenerate} className="space-y-2.5 text-xs">
               <div>
                 <label className="block text-[10.5px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Cliente Titular *</label>
                 <select
@@ -485,33 +483,28 @@ export const PaymentSchedulesPanel: React.FC = () => {
                   />
                 </div>
               </div>
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <button type="button" onClick={() => setIsGenOpen(false)} className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 font-semibold cursor-pointer">
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                <button type="button" onClick={() => setIsGenOpen(false)} className="px-3.5 py-1.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold cursor-pointer">
                   Cancelar
                 </button>
-                <button type="submit" disabled={generating} className="px-4 py-2 rounded-xl bg-[#004aad] text-white font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
+                <button type="submit" disabled={generating} className="px-4 py-1.5 rounded-xl bg-[#004aad] hover:bg-[#003b8a] text-white font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
                   {generating && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>Generar Cuotas</span>
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       {/* Modal Registrar Pago de Cuota */}
-      {payRow && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-sm">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                <Receipt className="w-4 h-4 text-emerald-600" /> Registrar Pago de Cuota
-              </h3>
-              <button type="button" onClick={() => setPayRow(null)} className="p-1 text-slate-400 cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={handleConfirmPayment} className="p-5 space-y-3">
+      <Modal
+        isOpen={Boolean(payRow)}
+        onClose={() => setPayRow(null)}
+        title="Registrar Pago de Cuota"
+        subtitle={payRow ? `${payRow.clientName || 'Cliente'} — ${payRow.concept}` : undefined}
+        maxWidth="md"
+      >
+        {payRow && (
+          <form onSubmit={handleConfirmPayment} className="space-y-2.5 text-xs">
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 text-[11px]">
                 <strong>{payRow.clientName}</strong> — {payRow.concept} ({payRow.dueDate})
               </div>
@@ -556,19 +549,18 @@ export const PaymentSchedulesPanel: React.FC = () => {
               <p className="text-[10.5px] text-emerald-600 dark:text-emerald-400">
                 Al confirmar, este monto se abonará automáticamente como ingreso en Finanzas.
               </p>
-              <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setPayRow(null)} className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 font-semibold cursor-pointer">
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                <button type="button" onClick={() => setPayRow(null)} className="px-3.5 py-1.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold cursor-pointer">
                   Cancelar
                 </button>
-                <button type="submit" disabled={paying} className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1.5 cursor-pointer">
+                <button type="submit" disabled={paying} className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-1.5 cursor-pointer">
                   {paying && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>Confirmar Cobro</span>
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+          </form>
+        )}
+      </Modal>
     </div>
   );
 };

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { X, Lock, Unlock, CheckCircle2, Clock, User, Receipt, Loader2 } from 'lucide-react';
+import { Lock, Unlock, CheckCircle2, Clock, User, Receipt, Loader2 } from 'lucide-react';
+import { Modal } from '../common/Modal';
 import { Property } from '../../types';
 import { useCRM } from '../../context/CRMContext';
 import { apiClient } from '../../lib/api-client';
@@ -157,33 +158,14 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
     : 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-sm animate-fade-in font-sans">
-      <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col">
-        {/* Header */}
-        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-900">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400">
-              <Lock className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                {property.status === 'reservada' ? 'Reserva / Separación Activa' : 'Separar Unidad (Bloqueo Temporal)'}
-              </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                {property.title} {property.projectName ? `· ${property.projectName}` : ''}
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Body */}
-        <div className="p-5 text-xs space-y-4">
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title={property.status === 'reservada' ? 'Reserva / Separación Activa' : 'Separar Unidad (Bloqueo Temporal)'}
+      subtitle={`${property.title}${property.projectName ? ` · ${property.projectName}` : ''}`}
+      maxWidth="lg"
+    >
+      <div className="text-xs space-y-3 font-sans">
           {property.status === 'reservada' ? (
             loadingRes ? (
               <div className="py-8 flex items-center justify-center gap-2 text-slate-500">
@@ -379,27 +361,26 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-semibold cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Lock className="w-3.5 h-3.5" />}
-                  <span>Bloquear por {expiresInDays} días</span>
+                  <span>Bloquear {expiresInDays} días</span>
                 </button>
               </div>
             </form>
           )}
-        </div>
       </div>
-    </div>
+    </Modal>
   );
 };
