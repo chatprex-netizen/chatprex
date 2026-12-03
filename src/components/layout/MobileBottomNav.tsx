@@ -26,7 +26,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   const tabs = [
     { id: 'dashboard', label: 'Inicio', icon: LayoutDashboard },
     { id: 'properties', label: 'Unidades', icon: Home },
-    { id: 'pipeline', label: 'Embudo', icon: KanbanSquare },
+    { id: 'contacts', label: 'Leads', icon: KanbanSquare },
     { 
       id: 'messages', 
       label: 'Mensajes', 

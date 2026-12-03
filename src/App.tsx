@@ -292,8 +292,10 @@ export const App: React.FC = () => {
         );
       case 'pipeline':
         return (
-          <PipelinePage
-            onOpenNewDealModal={() => setIsLeadModalOpen(true)}
+          <ContactsPage
+            initialViewMode="kanban"
+            onOpenNewContactModal={() => setIsContactModalOpen(true)}
+            onNavigateToChat={() => navigate('messages')}
           />
         );
       case 'tasks':
@@ -307,6 +309,7 @@ export const App: React.FC = () => {
       case 'contacts':
         return (
           <ContactsPage
+            initialViewMode="grid"
             onOpenNewContactModal={() => setIsContactModalOpen(true)}
             onNavigateToChat={() => navigate('messages')}
           />

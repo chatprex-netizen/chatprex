@@ -20,6 +20,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
   onWhatsAppClick,
 }) => {
   const [activeImageIdx, setActiveImageIdx] = useState(0);
+  const [leftStageMode, setLeftStageMode] = useState<'photos' | 'masterplan'>('photos');
   const [copiedLink, setCopiedLink] = useState(false);
   const [projectUnits, setProjectUnits] = useState<Property[]>([]);
   const [loadingUnits, setLoadingUnits] = useState(false);
@@ -33,6 +34,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
 
   useEffect(() => {
     setActiveImageIdx(0);
+    setLeftStageMode('photos');
     setUnitSearch('');
     setOnlyAvailable(true);
     setProjectUnits([]);
@@ -113,7 +115,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
 
   const displayPrice = (() => {
     if (isProject && rawPriceMax > rawPriceMin) {
-      return `Desde ${formatPrice(rawPriceMin)} hasta ${formatPrice(rawPriceMax)}`;
+      return `${formatPrice(rawPriceMin)} – ${rawPriceMax.toLocaleString('en-US')}`;
     }
     if (isProject && rawPriceMin > 0) {
       return `Desde ${formatPrice(rawPriceMin)}`;
@@ -166,12 +168,12 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-xl md:max-w-4xl bg-white dark:bg-[#151821] rounded-t-3xl sm:rounded-2xl border border-[#E5E7EB] dark:border-white/[0.1] shadow-2xl overflow-hidden max-h-[92vh] sm:max-h-[88vh] flex flex-col transition-colors"
+        className="relative w-full max-w-2xl md:max-w-5xl bg-white dark:bg-[#151821] rounded-t-3xl sm:rounded-2xl border border-[#E5E7EB] dark:border-white/[0.1] shadow-2xl overflow-hidden max-h-[92vh] sm:max-h-[88vh] flex flex-col transition-colors"
       >
         {/* Header Compacto */}
-        <div className="shrink-0 z-20 flex items-center justify-between gap-2 px-4 py-2.5 bg-white/95 dark:bg-[#151821]/95 backdrop-blur-md border-b border-[#F1F3F5] dark:border-white/[0.08]">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold ${statusConfig.bg} flex items-center gap-1 shrink-0`}>
+        <div className="shrink-0 z-20 flex items-center justify-between gap-2 px-4 py-2 bg-white/95 dark:bg-[#151821]/95 backdrop-blur-md border-b border-[#F1F3F5] dark:border-white/[0.08]">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${statusConfig.bg} flex items-center gap-1 shrink-0`}>
               <span className={`w-1.5 h-1.5 rounded-full ${statusConfig.dot}`} />
               <span>{statusConfig.label}</span>
             </span>
@@ -198,11 +200,11 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                 setCopiedLink(true);
                 setTimeout(() => setCopiedLink(false), 2200);
               }}
-              className="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-[#1E2333] hover:bg-blue-50 dark:hover:bg-blue-950/50 text-slate-600 dark:text-slate-300 hover:text-[#1154FF] text-[10.5px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+              className="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-[#1E2333] hover:bg-blue-50 dark:hover:bg-blue-950/50 text-slate-600 dark:text-slate-300 hover:text-[#1154FF] text-[10px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
               title="Copiar enlace directo para compartir en WhatsApp o Ads"
             >
-              {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Share2 className="w-3.5 h-3.5" />}
-              <span className="hidden sm:inline">{copiedLink ? 'Enlace copiado' : 'Compartir'}</span>
+              {copiedLink ? <Check className="w-3 h-3 text-emerald-500" /> : <Share2 className="w-3 h-3" />}
+              <span className="hidden sm:inline">{copiedLink ? 'Copiado' : 'Compartir'}</span>
             </button>
 
             <button
@@ -210,148 +212,62 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
               className="w-7 h-7 rounded-full bg-slate-100 dark:bg-[#1E2333] hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
               aria-label="Cerrar"
             >
-              <X className="w-4 h-4" />
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
 
-        {/* Cuerpo Responsive: 2 columnas en desktop (Galería izq + Info der), scroll fluido unificado en móvil */}
+        {/* Cuerpo Responsive: Galería Protagonista (7 cols ~60%) + Detalles Compactos (5 cols ~40%) */}
         <div className="flex-1 overflow-y-auto md:overflow-hidden grid grid-cols-1 md:grid-cols-12">
           
-          {/* COLUMNA IZQUIERDA: Galería compacta + Miniaturas + Precio rápido */}
-          <div className="md:col-span-5 p-3.5 sm:p-4 md:border-r border-[#F1F3F5] dark:border-white/[0.08] flex flex-col gap-3 bg-slate-50/50 dark:bg-[#10131C]/60">
-            {/* Imagen Principal Compacta */}
-            <div className="relative h-48 sm:h-56 md:h-64 w-full rounded-xl bg-slate-950 overflow-hidden border border-slate-200/70 dark:border-white/[0.08] group">
-              <img
-                src={images[activeImageIdx]}
-                alt={`${title} - Foto ${activeImageIdx + 1}`}
-                className="w-full h-full object-contain transition-opacity duration-200"
-              />
-
-              {images.length > 1 && (
-                <>
+          {/* COLUMNA IZQUIERDA (PROTAGONISTA): Galería Grande + Plano Interactivo + Miniaturas */}
+          <div className="md:col-span-7 p-3 sm:p-4 md:border-r border-[#F1F3F5] dark:border-white/[0.08] flex flex-col gap-2.5 bg-slate-50/60 dark:bg-[#10131C]/70">
+            {/* Switch Fotos / Plano Interactivo si el proyecto tiene plano */}
+            {isProject && property.masterplanUrl && (
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex p-0.5 rounded-lg bg-slate-200/70 dark:bg-white/[0.07]">
                   <button
                     type="button"
-                    onClick={() => setActiveImageIdx(prev => (prev === 0 ? images.length - 1 : prev - 1))}
-                    className="absolute left-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center transition-colors cursor-pointer"
-                    aria-label="Foto anterior"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveImageIdx(prev => (prev === images.length - 1 ? 0 : prev + 1))}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center transition-colors cursor-pointer"
-                    aria-label="Foto siguiente"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-
-                  <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-black/65 backdrop-blur-sm text-white text-[10px] font-semibold tabular-nums">
-                    {activeImageIdx + 1} / {images.length}
-                  </span>
-                </>
-              )}
-            </div>
-
-            {/* Tira de Miniaturas (Thumbnails) */}
-            {images.length > 1 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
-                {images.map((imgUrl: string, idx: number) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => setActiveImageIdx(idx)}
-                    className={`relative w-14 h-11 rounded-lg overflow-hidden shrink-0 border-2 transition-all cursor-pointer ${
-                      idx === activeImageIdx
-                        ? 'border-[#1154FF] ring-2 ring-[#1154FF]/25 opacity-100'
-                        : 'border-transparent opacity-60 hover:opacity-100'
+                    onClick={() => setLeftStageMode('photos')}
+                    className={`px-2.5 py-1 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                      leftStageMode === 'photos'
+                        ? 'bg-white dark:bg-[#151821] text-[#1154FF] dark:text-[#38BDF8] shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400'
                     }`}
                   >
-                    <img
-                      src={imgUrl}
-                      alt={`Miniatura ${idx + 1}`}
-                      className="w-full h-full object-cover"
-                    />
+                    Fotos ({images.length})
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    onClick={() => setLeftStageMode('masterplan')}
+                    className={`px-2.5 py-1 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                      leftStageMode === 'masterplan'
+                        ? 'bg-white dark:bg-[#151821] text-[#1154FF] dark:text-[#38BDF8] shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    Plano Interactivo
+                  </button>
+                </div>
+
+                {leftStageMode === 'masterplan' && (
+                  <div className="flex items-center gap-2 text-[9.5px] font-semibold text-slate-500">
+                    <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500" /> Disp.</span>
+                    <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-500" /> Sep.</span>
+                    <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-500" /> Vend.</span>
+                  </div>
+                )}
               </div>
             )}
 
-            {/* Cuadro de Precio y Área Compacto (Visible siempre bajo la galería) */}
-            <div className="p-3 rounded-xl bg-white dark:bg-[#151821] border border-blue-100 dark:border-white/[0.08] flex items-center justify-between gap-3 shadow-xs">
-              <div className="min-w-0">
-                <span className="text-[9.5px] uppercase font-bold text-slate-400 tracking-wider block">
-                  {isProject ? 'Precio de Preventa' : 'Precio de Venta'}
-                </span>
-                <div className="font-manrope font-extrabold text-sm sm:text-base text-[#1154FF] dark:text-[#38BDF8] leading-tight truncate">
-                  {displayPrice}
-                </div>
-              </div>
-
-              <div className="text-right shrink-0 pl-2 border-l border-slate-100 dark:border-white/[0.08]">
-                <span className="text-[9.5px] uppercase font-bold text-slate-400 block">Área</span>
-                <span className="font-bold text-xs text-slate-800 dark:text-slate-200 tabular-nums">
-                  {displayArea}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* COLUMNA DERECHA: Detalles, Amenidades compactas, Plano, Lotes y Descripción */}
-          <div className="md:col-span-7 p-4 sm:p-5 md:overflow-y-auto space-y-4">
-            {/* Título y Ubicación */}
-            <div className="space-y-1">
-              <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#1154FF] dark:text-[#38BDF8]">
-                {property.developer || 'Inmobiliaria CasaYa'}
-              </span>
-              <h2 className="font-manrope font-extrabold text-base sm:text-lg text-slate-900 dark:text-white leading-tight">
-                {title}
-              </h2>
-              <div className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
-                <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                <span>
-                  {property.address ? `${property.address} • ` : ''}
-                  {property.zone ? `${property.zone}, ${property.city}` : property.city || 'Arequipa'}
-                </span>
-              </div>
-            </div>
-
-            {/* Amenidades en Chips Compactos (Sin ocupar media pantalla) */}
-            {Array.isArray(property.features) && property.features.length > 0 && (
-              <div className="space-y-1.5">
-                <h3 className="font-bold text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Amenidades & Atributos
-                </h3>
-                <div className="flex flex-wrap gap-1.5">
-                  {property.features.map((feat: string, idx: number) => (
-                    <span
-                      key={idx}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F4F6F9] dark:bg-white/[0.05] border border-slate-200/70 dark:border-white/[0.07] text-[11px] font-medium text-slate-700 dark:text-slate-300"
-                    >
-                      <ShieldCheck className="w-3 h-3 text-emerald-500 shrink-0" />
-                      <span>{feat}</span>
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-
-          {/* Plano Interactivo de Lotes (si el proyecto tiene plano cargado) */}
-          {isProject && property.masterplanUrl && (
-            <div className="space-y-2 pt-1">
-              <div className="flex items-center justify-between">
-                <h3 className="font-bold text-xs text-slate-900 dark:text-white">
-                  Plano Interactivo de Disponibilidad
-                </h3>
-                <div className="flex items-center gap-2 text-[9.5px] font-semibold text-slate-500">
-                  <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500" /> Disp.</span>
-                  <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-500" /> Sep.</span>
-                  <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-500" /> Vend.</span>
-                </div>
-              </div>
-              <div className="relative w-full rounded-xl overflow-hidden border border-[#E5E7EB] dark:border-white/[0.08] bg-slate-900">
-                <img src={property.masterplanUrl} alt={`Plano ${title}`} className="w-full h-auto block max-h-64 object-contain mx-auto" />
+            {/* Visor Principal Grande */}
+            {leftStageMode === 'masterplan' && isProject && property.masterplanUrl ? (
+              <div className="relative h-64 sm:h-80 md:h-[380px] w-full rounded-xl overflow-hidden border border-slate-200/80 dark:border-white/[0.08] bg-slate-900 flex items-center justify-center">
+                <img
+                  src={property.masterplanUrl}
+                  alt={`Plano ${title}`}
+                  className="w-full h-full object-contain"
+                />
                 {projectUnits
                   .filter((u) => u.mapX !== null && u.mapX !== undefined && u.mapY !== null && u.mapY !== undefined)
                   .map((u) => {
@@ -372,7 +288,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                         }
                         style={{ left: `${u.mapX}%`, top: `${u.mapY}%` }}
                         title={`${u.title} · ${u.areaTotal || '-'} m² · ${uPrice} (${s})`}
-                        className={`absolute -translate-x-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded-full border border-white text-white text-[8.5px] font-bold shadow transition-transform ${bg} ${
+                        className={`absolute -translate-x-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded-full border border-white text-white text-[9px] font-bold shadow transition-transform ${bg} ${
                           s === 'disponible' ? 'cursor-pointer' : 'cursor-default opacity-80'
                         }`}
                       >
@@ -381,8 +297,125 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                     );
                   })}
               </div>
+            ) : (
+              <>
+                <div className="relative h-60 sm:h-72 md:h-[380px] w-full rounded-xl bg-slate-950 overflow-hidden border border-slate-200/70 dark:border-white/[0.08]">
+                  <img
+                    src={images[activeImageIdx]}
+                    alt={`${title} - Foto ${activeImageIdx + 1}`}
+                    className="w-full h-full object-cover transition-opacity duration-200"
+                  />
+
+                  {images.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setActiveImageIdx(prev => (prev === 0 ? images.length - 1 : prev - 1))}
+                        className="absolute left-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center transition-colors cursor-pointer"
+                        aria-label="Foto anterior"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveImageIdx(prev => (prev === images.length - 1 ? 0 : prev + 1))}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center transition-colors cursor-pointer"
+                        aria-label="Foto siguiente"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+
+                      <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/65 backdrop-blur-sm text-white text-[10px] font-semibold tabular-nums">
+                        {activeImageIdx + 1} / {images.length}
+                      </span>
+                    </>
+                  )}
+                </div>
+
+                {/* Tira de Miniaturas Compacta */}
+                {images.length > 1 && (
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
+                    {images.map((imgUrl: string, idx: number) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setActiveImageIdx(idx)}
+                        className={`relative w-14 h-10 rounded-lg overflow-hidden shrink-0 border-2 transition-all cursor-pointer ${
+                          idx === activeImageIdx
+                            ? 'border-[#1154FF] ring-2 ring-[#1154FF]/20 opacity-100'
+                            : 'border-transparent opacity-60 hover:opacity-100'
+                        }`}
+                      >
+                        <img
+                          src={imgUrl}
+                          alt={`Miniatura ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* COLUMNA DERECHA (DETALLES COMPACTOS ~40%) */}
+          <div className="md:col-span-5 p-3.5 sm:p-4 md:overflow-y-auto space-y-3">
+            {/* Título y Ubicación compactos */}
+            <div className="space-y-0.5">
+              <span className="text-[9.5px] font-bold uppercase tracking-wider text-[#1154FF] dark:text-[#38BDF8]">
+                {property.developer || 'Inmobiliaria CasaYa'}
+              </span>
+              <h2 className="font-manrope font-extrabold text-sm sm:text-[15px] text-slate-900 dark:text-white leading-snug">
+                {title}
+              </h2>
+              <div className="flex items-center gap-1 text-[10.5px] text-slate-500 dark:text-slate-400">
+                <MapPin className="w-3 h-3 text-rose-500 shrink-0" />
+                <span className="truncate">
+                  {property.address ? `${property.address} • ` : ''}
+                  {property.zone ? `${property.zone}, ${property.city}` : property.city || 'Arequipa'}
+                </span>
+              </div>
             </div>
-          )}
+
+            {/* Cuadro de Precio y Área compacto (sin truncar) */}
+            <div className="p-2.5 rounded-xl bg-blue-50/70 dark:bg-white/[0.04] border border-blue-100 dark:border-white/[0.08] flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider block">
+                  {isProject ? 'Precio de Preventa' : 'Precio de Venta'}
+                </span>
+                <div className="font-manrope font-extrabold text-[13px] sm:text-sm text-[#1154FF] dark:text-[#38BDF8] leading-tight tabular-nums">
+                  {displayPrice}
+                </div>
+              </div>
+
+              <div className="text-right shrink-0 pl-2.5 border-l border-blue-100 dark:border-white/[0.08]">
+                <span className="text-[9px] uppercase font-bold text-slate-400 block">Área</span>
+                <span className="font-bold text-[11px] text-slate-800 dark:text-slate-200 tabular-nums whitespace-nowrap">
+                  {displayArea}
+                </span>
+              </div>
+            </div>
+
+            {/* Amenidades en Micro-Chips */}
+            {Array.isArray(property.features) && property.features.length > 0 && (
+              <div className="space-y-1">
+                <h3 className="font-bold text-[10px] uppercase tracking-wider text-slate-400">
+                  Amenidades
+                </h3>
+                <div className="flex flex-wrap gap-1">
+                  {property.features.map((feat: string, idx: number) => (
+                    <span
+                      key={idx}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F4F6F9] dark:bg-white/[0.05] border border-slate-200/70 dark:border-white/[0.07] text-[10px] font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      <ShieldCheck className="w-2.5 h-2.5 text-emerald-500 shrink-0" />
+                      <span>{feat}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
 
           {/* Tabla Resumen de Lotes / Unidades Disponibles (Solo Proyectos) */}
           {isProject && (loadingUnits || projectUnits.length > 0) && (
@@ -549,20 +582,20 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
           </div>
         </div>
 
-        {/* Footer con Botón WhatsApp */}
-        <div className="p-3.5 sm:p-4 bg-white dark:bg-[#151821] border-t border-[#F1F3F5] dark:border-white/[0.08] flex items-center justify-between gap-3">
+        {/* Footer Compacto con Botón WhatsApp */}
+        <div className="px-4 py-2.5 bg-white dark:bg-[#151821] border-t border-[#F1F3F5] dark:border-white/[0.08] flex items-center justify-between gap-3">
           <div className="hidden sm:block">
-            <span className="text-[10px] text-slate-400 block">Atención Inmediata</span>
-            <span className="font-bold text-xs text-slate-800 dark:text-slate-200">
+            <span className="text-[9.5px] text-slate-400 block">Atención Inmediata</span>
+            <span className="font-bold text-[11.5px] text-slate-800 dark:text-slate-200">
               {property.contactPhone || '+51 958 716 850'}
             </span>
           </div>
 
           <button
             onClick={handleQuickWhatsApp}
-            className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md shadow-emerald-500/20 transition-all transform active:scale-98 cursor-pointer"
+            className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-[11.5px] flex items-center justify-center gap-1.5 shadow-sm shadow-emerald-500/20 transition-all active:scale-98 cursor-pointer"
           >
-            <MessageCircle className="w-4 h-4" />
+            <MessageCircle className="w-3.5 h-3.5" />
             <span>Consultar por WhatsApp</span>
           </button>
         </div>

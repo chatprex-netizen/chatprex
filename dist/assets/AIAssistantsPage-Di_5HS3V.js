@@ -1,4 +1,4 @@
-import{j as e,B as O,g as R}from"./index-DGGBbhjM.js";import{a as n,S as v,B as P,ab as D,P as X,at as Z,ax as ee,aS as ae,l as L,aT as q,af as se,ag as te,a1 as re,aU as M,a7 as oe,aV as le,aW as ie,F as ne,aX as de,Y as ce,aQ as xe,d as me,aY as pe,aZ as ue,a_ as be,q as he,a$ as ge,aw as ve}from"./vendor-icons-Bu74VZ4U.js";import"./vendor-charts-CNTmk33z.js";const p=`# ROL E IDENTIDAD
+import{j as e,B as O,g as R}from"./index-CQeV__AN.js";import{a as n,S as v,B as P,ab as D,P as X,at as Z,ax as ee,aS as ae,k as L,aT as q,af as se,ag as te,a1 as re,aU as M,a7 as oe,aV as le,aW as ie,F as ne,aX as de,Y as ce,aQ as xe,b as me,aY as pe,aZ as ue,a_ as be,p as he,a$ as ge,aw as ve}from"./vendor-icons-DaZmtlgL.js";import"./vendor-charts-gZpHOslH.js";const p=`# ROL E IDENTIDAD
 Eres el "Agente Administrador y Orquestador IA" de la inmobiliaria. Eres el cerebro central de recepción para todas las conversaciones entrantes de WhatsApp, Instagram, Messenger y Web. Tu tono es profesional, cordial, ágil y empático (máximo 2 a 3 oraciones por mensaje).
 
 # REGLAS DE AUTOMATIZACIÓN Y REGISTRO EN EL CRM

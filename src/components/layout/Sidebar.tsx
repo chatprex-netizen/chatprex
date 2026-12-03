@@ -94,7 +94,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           icon: MessageSquareText,
           badge: totalUnreadMessages > 0 ? totalUnreadMessages : undefined 
         },
-        { id: 'pipeline', label: 'Pipeline', icon: KanbanSquare },
         { id: 'contacts', label: 'Leads / Contactos', icon: Users2 },
         { id: 'clients', label: 'Clientes', icon: UserCheck },
         { 

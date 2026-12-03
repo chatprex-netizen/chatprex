@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useCRM } from '../context/CRMContext';
-import { Contact, LeadTemperature, DIRECTORY_CONTACT_TYPES } from '../types';
+import { Contact, DealStage, DIRECTORY_CONTACT_TYPES } from '../types';
 import { ContactModal } from '../components/contacts/ContactModal';
 import { LeadModal } from '../components/contacts/LeadModal';
 import { LeadFollowUpModal } from '../components/contacts/LeadFollowUpModal';
+import { PipelinePage } from './Pipeline';
 import { Badge } from '../components/common/Badge';
 import { 
   Plus, 
@@ -18,6 +19,10 @@ import {
   Users, 
   LayoutGrid, 
   Table2, 
+  KanbanSquare,
+  Calendar,
+  ArrowLeft,
+  ArrowRight,
   RotateCcw, 
   ArrowDownAZ, 
   Building, 
@@ -33,17 +38,23 @@ import { exportToCSV } from '../lib/exportUtils';
 interface ContactsPageProps {
   onOpenNewContactModal: () => void;
   onNavigateToChat?: () => void;
+  initialViewMode?: 'kanban' | 'grid' | 'table';
 }
 
 export const ContactsPage: React.FC<ContactsPageProps> = ({
   onOpenNewContactModal,
   onNavigateToChat,
+  initialViewMode = 'kanban',
 }) => {
   const { 
     contacts,
     contactsTotal,
     fetchContacts,
+    updateContact,
     deleteContact, 
+    deals,
+    moveDealStage,
+    pipelineStages,
     addNotification,
     agents, 
     conversations, 
@@ -56,8 +67,39 @@ export const ContactsPage: React.FC<ContactsPageProps> = ({
   const [page, setPage] = useState(1);
   const limit = 12;
 
-  // Estados de vista y orden
-  const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
+  // Estados de vista y orden (Embudo Kanban, Tarjetas o Tabla)
+  const [viewMode, setViewMode] = useState<'kanban' | 'grid' | 'table'>(initialViewMode);
+
+  useEffect(() => {
+    setViewMode(initialViewMode);
+  }, [initialViewMode]);
+
+  const visiblePipelineStages = [...(pipelineStages || [])]
+    .filter((s) => s && s.visible !== false)
+    .sort((a, b) => a.order - b.order);
+
+  const handleStepContactStage = async (contact: Contact, direction: -1 | 1) => {
+    const stageIds = visiblePipelineStages.map((s) => s.id as DealStage);
+    if (stageIds.length === 0) return;
+
+    const linkedDeal = (deals || []).find((d) => d && d.leadId === contact.id);
+    const currentStage = (linkedDeal?.stage || contact.pipelineStage || stageIds[0]) as DealStage;
+    const idx = stageIds.indexOf(currentStage);
+    const nextIdx = idx === -1 ? 0 : idx + direction;
+    if (nextIdx < 0 || nextIdx >= stageIds.length) return;
+
+    const nextStage = stageIds[nextIdx];
+    const nextStageName = visiblePipelineStages[nextIdx]?.name || nextStage;
+    try {
+      await updateContact(contact.id, { pipelineStage: nextStage });
+      if (linkedDeal) {
+        await moveDealStage(linkedDeal.id, nextStage);
+      }
+      addNotification('Etapa actualizada', `"${contact.name}" pasó a ${nextStageName}.`, 'info');
+    } catch (err: any) {
+      addNotification('Error', err?.message || 'No se pudo cambiar la etapa.', 'error');
+    }
+  };
   const [sortBy, setSortBy] = useState<'name-asc' | 'name-desc' | 'score-desc' | 'recent'>('score-desc');
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
 
@@ -223,7 +265,7 @@ export const ContactsPage: React.FC<ContactsPageProps> = ({
           <div>
             <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Users className="w-4 h-4 text-[#004aad]" />
-              <span>Directorio de contactos</span>
+              <span>Leads / Contactos & Embudo</span>
             </h2>
             <p className="text-[11px] text-slate-400 font-normal">
               {filteredContacts.length} de {contacts.length} contactos · Leads comerciales, socios y proveedores
@@ -270,22 +312,34 @@ export const ContactsPage: React.FC<ContactsPageProps> = ({
               )}
             </button>
 
-            {/* View Mode Switcher */}
+            {/* View Mode Switcher: Embudo (Kanban) · Tarjetas · Tabla */}
             <div className="flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
               <button
+                onClick={() => setViewMode('kanban')}
+                className={`px-2 py-1.5 rounded-md transition-colors flex items-center gap-1 text-[11px] font-semibold cursor-pointer ${
+                  viewMode === 'kanban' 
+                    ? 'bg-white dark:bg-slate-900 text-[#004aad] shadow-xs' 
+                    : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-200'
+                }`}
+                title="Vista Embudo (Pipeline Kanban)"
+              >
+                <KanbanSquare className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Embudo</span>
+              </button>
+              <button
                 onClick={() => setViewMode('grid')}
-                className={`p-1.5 rounded-md transition-colors ${
+                className={`p-1.5 rounded-md transition-colors cursor-pointer ${
                   viewMode === 'grid' 
                     ? 'bg-white dark:bg-slate-900 text-[#004aad] shadow-xs' 
                     : 'text-slate-400 hover:text-slate-600'
                 }`}
-                title="Vista en tarjetas (2 columnas celular / 4 columnas PC)"
+                title="Vista en tarjetas"
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
               </button>
               <button
                 onClick={() => setViewMode('table')}
-                className={`p-1.5 rounded-md transition-colors ${
+                className={`p-1.5 rounded-md transition-colors cursor-pointer ${
                   viewMode === 'table' 
                     ? 'bg-white dark:bg-slate-900 text-[#004aad] shadow-xs' 
                     : 'text-slate-400 hover:text-slate-600'
@@ -483,7 +537,8 @@ export const ContactsPage: React.FC<ContactsPageProps> = ({
         )}
       </div>
 
-      {/* Quick Temperature Filter Bar */}
+      {/* Quick Temperature Filter Bar (solo en Tarjetas o Tabla) */}
+      {viewMode !== 'kanban' && (
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
         <span className="text-[11px] font-bold text-slate-500 shrink-0 mr-1 flex items-center gap-1">
           <Target className="w-3.5 h-3.5 text-[#004aad]" />
@@ -511,9 +566,12 @@ export const ContactsPage: React.FC<ContactsPageProps> = ({
           </button>
         ))}
       </div>
+      )}
 
-      {/* VIEW 1: Cards Grid (2 Columns in Mobile, 4 Columns in PC) */}
-      {viewMode === 'grid' ? (
+      {/* VIEW 0: Embudo Pipeline Kanban · VIEW 1: Cards Grid · VIEW 2: Table */}
+      {viewMode === 'kanban' ? (
+        <PipelinePage />
+      ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3">
           {filteredContacts.length === 0 ? (
             <div className="col-span-full p-8 text-center bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 text-slate-400">
@@ -628,22 +686,57 @@ export const ContactsPage: React.FC<ContactsPageProps> = ({
 
                       <div className="flex items-center gap-0.5">
                         <button
+                          type="button"
                           onClick={() => handleOpenChatWithContact(contact)}
-                          title="WhatsApp"
-                          className="p-1 rounded text-emerald-600 hover:bg-emerald-50 transition-colors"
+                          title="WhatsApp / Chat"
+                          className="p-1 rounded text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors cursor-pointer"
                         >
                           <MessageCircle className="w-3 h-3" />
                         </button>
 
                         <button
+                          type="button"
+                          onClick={() => {
+                            window.location.hash = '#/calendar';
+                          }}
+                          title="Ir a agenda / programar visita"
+                          className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        >
+                          <Calendar className="w-3 h-3" />
+                        </button>
+
+                        {!DIRECTORY_CONTACT_TYPES.includes(contact.type) && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleStepContactStage(contact, -1)}
+                              title="Etapa anterior en Pipeline"
+                              className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                            >
+                              <ArrowLeft className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleStepContactStage(contact, 1)}
+                              title="Avanzar etapa en Pipeline"
+                              className="p-1 rounded text-[#1154FF] hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/50 transition-colors cursor-pointer"
+                            >
+                              <ArrowRight className="w-3 h-3" />
+                            </button>
+                          </>
+                        )}
+
+                        <button
+                          type="button"
                           onClick={() => handleEdit(contact)}
                           title="Editar"
-                          className="p-1 rounded text-slate-400 hover:text-slate-700 transition-colors"
+                          className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                         >
                           <Edit3 className="w-3 h-3" />
                         </button>
 
                         <button
+                          type="button"
                           onClick={async () => {
                             if (window.confirm(`¿Eliminar al contacto ${contact.name}?`)) {
                               try {
@@ -655,7 +748,7 @@ export const ContactsPage: React.FC<ContactsPageProps> = ({
                             }
                           }}
                           title="Eliminar"
-                          className="p-1 rounded text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
+                          className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3 h-3" />
                         </button>
