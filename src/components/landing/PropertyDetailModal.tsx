@@ -82,7 +82,6 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
         const q = unitSearch.toLowerCase().trim();
         const match =
           (u.title || '').toLowerCase().includes(q) ||
-          (u.code || '').toLowerCase().includes(q) ||
           (u.unitFeature || '').toLowerCase().includes(q);
         if (!match) return false;
       }
@@ -283,7 +282,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                         onClick={() =>
                           onWhatsAppClick(
                             property,
-                            `¡Hola CasaYa! Vi en el plano interactivo la unidad "${u.title || u.code}" (${u.areaTotal || '-'} m², ${uPrice}) del proyecto "${title}". ¿Está disponible para separar?`
+                            `¡Hola CasaYa! Vi en el plano interactivo la unidad "${u.title || 'Unidad'}" (${u.areaTotal || '-'} m², ${uPrice}) del proyecto "${title}". ¿Está disponible para separar?`
                           )
                         }
                         style={{ left: `${u.mapX}%`, top: `${u.mapY}%` }}
@@ -292,7 +291,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                           s === 'disponible' ? 'cursor-pointer' : 'cursor-default opacity-80'
                         }`}
                       >
-                        {u.code || u.title.slice(0, 5)}
+                        {(u.title || 'Unidad').slice(0, 10)}
                       </button>
                     );
                   })}
@@ -518,7 +517,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                               <tr key={u.id} className="hover:bg-blue-50/40 dark:hover:bg-white/[0.03]">
                                 <td className="py-1.5 px-2.5">
                                   <div className="font-semibold text-slate-800 dark:text-slate-100 leading-tight">
-                                    {u.title || u.code}
+                                    {u.title || 'Unidad'}
                                   </div>
                                   {u.unitFeature && (
                                     <div className="text-[9.5px] text-slate-400 truncate max-w-[140px]">
@@ -544,7 +543,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                                       onClick={() =>
                                         onWhatsAppClick(
                                           property,
-                                          `¡Hola CasaYa! Me interesa la unidad "${u.title || u.code}" (${u.areaTotal || '-'} m², ${uPrice}) del proyecto "${title}". ¿Me brindan disponibilidad y opciones de financiamiento?`
+                                          `¡Hola CasaYa! Me interesa la unidad "${u.title || 'Unidad'}" (${u.areaTotal || '-'} m², ${uPrice}) del proyecto "${title}". ¿Me brindan disponibilidad y opciones de financiamiento?`
                                         )
                                       }
                                       className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-[10px] font-semibold transition-colors cursor-pointer"

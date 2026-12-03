@@ -119,7 +119,7 @@ export const ProformaModal: React.FC<ProformaModalProps> = ({
     const lines = [
       `Hola ${clientName.trim() || ''}! Te comparto tu *Proforma Oficial* de *${appBranding?.appName || 'CasaYa'}*:`,
       ``,
-      `🏠 *Unidad:* ${property.title}${property.code ? ` (${property.code})` : ''}`,
+      `🏠 *Unidad:* ${property.title}`,
       property.projectName ? `🏢 *Proyecto:* ${property.projectName}` : `🏡 *Modalidad:* Propiedad Independiente`,
       `📍 *Ubicación:* ${locationText}`,
       `📐 *Área Total:* ${Number(property.areaTotal || 0).toLocaleString('en-US')} m²`,

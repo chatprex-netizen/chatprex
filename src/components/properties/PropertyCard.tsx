@@ -156,7 +156,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
 
             <button
               onClick={() => {
-                if (window.confirm(`¿Eliminar la propiedad ${property.code}?`)) {
+                if (window.confirm(`¿Eliminar la propiedad ${property.title || 'seleccionada'}?`)) {
                   deleteProperty(property.id);
                 }
               }}

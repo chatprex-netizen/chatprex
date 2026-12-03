@@ -87,7 +87,6 @@ export function generatePropertyPDF(
       <div style="font-size:11px;color:#64748b;">Ficha TÃ©cnica &amp; CotizaciÃ³n Oficial</div>
     </div>
     <div class="meta">
-      <div><strong>CÃ³digo:</strong> ${escapeHtml(property.code || property.id)}</div>
       <div><strong>Fecha:</strong> ${escapeHtml(today)}</div>
     </div>
   </div>
@@ -292,7 +291,7 @@ export function generateProformaPDF(property: Property, options: ProformaOptions
     </div>
     <div class="box">
       <div class="box-title">Inmueble Cotizado</div>
-      <div><strong>Unidad:</strong> ${escapeHtml(property.title)} (${escapeHtml(property.code || property.id)})</div>
+      <div><strong>Unidad:</strong> ${escapeHtml(property.title)}</div>
       ${property.projectName ? `<div><strong>Proyecto:</strong> ${escapeHtml(property.projectName)}</div>` : '<div><strong>Modalidad:</strong> Propiedad Independiente</div>'}
       <div><strong>UbicaciÃ³n:</strong> ${escapeHtml(options.locationText || [property.address, property.zone, property.city].filter(Boolean).join(', ') || 'Arequipa')}</div>
     </div>

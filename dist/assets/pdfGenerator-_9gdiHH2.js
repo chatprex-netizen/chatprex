@@ -64,7 +64,7 @@ const t=e=>String(e||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g
     </div>
     <div class="box">
       <div class="box-title">Inmueble Cotizado</div>
-      <div><strong>Unidad:</strong> ${t(e.title)} (${t(e.code||e.id)})</div>
+      <div><strong>Unidad:</strong> ${t(e.title)}</div>
       ${e.projectName?`<div><strong>Proyecto:</strong> ${t(e.projectName)}</div>`:"<div><strong>Modalidad:</strong> Propiedad Independiente</div>"}
       <div><strong>UbicaciÃ³n:</strong> ${t(o.locationText||[e.address,e.zone,e.city].filter(Boolean).join(", ")||"Arequipa")}</div>
     </div>

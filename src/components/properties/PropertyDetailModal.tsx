@@ -56,7 +56,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title={property.title}
-      subtitle={`Ficha Técnica Oficial • ${property.code} • ${property.zone}, ${property.city}`}
+      subtitle={`Ficha Técnica Oficial • ${[property.zone, property.city].filter(Boolean).join(', ') || 'Arequipa'}`}
       maxWidth="2xl"
     >
       <div className="space-y-5">

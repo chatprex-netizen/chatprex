@@ -192,7 +192,7 @@ export const MasterplanModal: React.FC<MasterplanModalProps> = ({
                         isSel ? 'scale-125 ring-2 ring-[#004aad] z-20' : 'hover:scale-110 z-10'
                       }`}
                     >
-                      {u.code || u.title.slice(0, 6)}
+                      {(u.title || 'Unidad').slice(0, 10)}
                     </button>
                   );
                 })}
