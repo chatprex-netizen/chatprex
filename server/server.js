@@ -908,13 +908,40 @@ const distPath = fs.existsSync(path.resolve(__dirname, '../dist'))
 
 if (fs.existsSync(distPath)) {
   console.log(`📁 Sirviendo frontend desde: ${distPath}`);
-  app.use(express.static(distPath));
 
-  // SPA fallback para rutas que no sean /api ni /health
+  // Assets con hash de Vite: caché larga e inmutable
+  app.use(
+    '/assets',
+    express.static(path.join(distPath, 'assets'), {
+      maxAge: '365d',
+      immutable: true,
+    })
+  );
+
+  // Resto de archivos estáticos: nunca cachear index.html para evitar chunks obsoletos tras despliegues
+  app.use(
+    express.static(distPath, {
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html')) {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          res.setHeader('Pragma', 'no-cache');
+          res.setHeader('Expires', '0');
+        }
+      },
+    })
+  );
+
+  // SPA fallback para rutas que no sean /api, /health ni /assets
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api') || req.path.startsWith('/health')) {
       return next();
     }
+    if (req.path.startsWith('/assets/')) {
+      return res.status(404).send('Asset not found');
+    }
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
     res.sendFile(path.join(distPath, 'index.html'));
   });
 }
